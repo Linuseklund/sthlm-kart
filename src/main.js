@@ -275,7 +275,18 @@ hud.onlostpointercapture=hud.onpointerup=hud.onpointercancel=e=>{
  touchPads.delete(e.pointerId)
  if(controls.set(e.pointerId,0))changed()
 }
-hud.oncontextmenu=e=>e.preventDefault()
+// Keep native editing in the name and room fields. Safari can still send
+// selection and zoom gestures even when the viewport disallows scaling.
+for(const type of ['selectstart','dblclick','gesturestart']){
+ document.addEventListener(type,e=>{
+  if(!e.target.closest?.('input')&&e.cancelable)e.preventDefault()
+ },{passive:false})
+}
+for(const surface of [hud,$('world')]){
+ surface.oncontextmenu=e=>e.preventDefault()
+ // Driving uses pointer events, so no synthetic tap is needed here.
+ surface.addEventListener('touchend',e=>e.preventDefault(),{passive:false})
+}
 let frameId
 function begin(r){
  cancelAnimationFrame(frameId);release(false);race=r;screen='race';renderState=structuredClone(r.players)
