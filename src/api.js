@@ -129,3 +129,17 @@ export async function api(req,db){
  }
  return fail('Försöker igen …',503)
 }
+
+// Let the production game send frequent input updates directly to the shared
+// race server. No cookies or account credentials are needed to play.
+export async function serveGame(req,db){
+ const origin=req.headers.get('origin')
+ if(origin!=='https://sthlm-kart.vercel.app')return api(req,db)
+ const res=req.method==='OPTIONS'?new Response(null,{status:204}):await api(req,db)
+ res.headers.set('Access-Control-Allow-Origin',origin)
+ res.headers.set('Access-Control-Allow-Methods','POST, OPTIONS')
+ res.headers.set('Access-Control-Allow-Headers','Content-Type')
+ res.headers.set('Access-Control-Max-Age','86400')
+ res.headers.set('Vary','Origin')
+ return res
+}

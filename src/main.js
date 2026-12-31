@@ -115,6 +115,7 @@ function schedule(delay){
  clearTimeout(timer)
  timer=setTimeout(()=>net('sync'),delay)
 }
+let directSync=location.origin==='https://sthlm-kart.vercel.app'
 async function net(kind,extra={}){
  const id=++request,start=performance.now(),packet=controls.packet()
  clearTimeout(timer)
@@ -126,7 +127,9 @@ async function net(kind,extra={}){
  }
  let received=false
  try{
- const res=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind,code:room?.code,key,round:room?.round,...packet,...extra}),signal:AbortSignal.timeout(6000)})
+ const direct=kind==='sync'&&directSync
+ const endpoint=direct?'https://sthlm-kart-race.eklund-linus.chatgpt.site/api':'/api'
+ const res=await fetch(endpoint,{credentials:'omit',method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind,code:room?.code,key,round:room?.round,...packet,...extra}),signal:AbortSignal.timeout(6000)})
  const r=await res.json()
  if(id!==request)return
  if(!res.ok){
@@ -162,7 +165,13 @@ async function net(kind,extra={}){
    if(screen!=='results'||old?.stage!==r.stage||old.host!==r.host||old.players.some((p,i)=>p.time!==r.players[i]?.time||p.left!==r.players[i]?.left))results()
   }
  }
- }catch(e){if(id===request)toast(room?'Ansluter igen …':'Kunde inte nå servern. Försök igen.');console.warn(e)}
+ }catch(e){
+ if(id===request&&kind==='sync'&&directSync){
+  directSync=false
+  received=true
+  return
+ }
+ if(id===request)toast(room?'Ansluter igen …':'Kunde inte nå servern. Försök igen.');console.warn(e)}
  finally{
  if(id===request){
   syncing=waiting=false;panel.removeAttribute('aria-busy')

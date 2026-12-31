@@ -23,10 +23,10 @@ export async function bundle(){
   const binary=mime.startsWith('font')||mime.startsWith('image')
   await writeFile('dist/web'+(path==='/'?'/index.html':path),binary?Buffer.from(data,'base64'):data)
  }
- const worker=`import {api} from './src/api.js';const files=${JSON.stringify(assets)}
+ const worker=`import {serveGame} from './src/api.js';const files=${JSON.stringify(assets)}
  export default {async fetch(req,env){
   const path=new URL(req.url).pathname
-  if(path==='/api')return api(req,env.DB)
+  if(path==='/api')return serveGame(req,env.DB)
   if(!Object.hasOwn(files,path))return new Response('Sidan saknas',{status:404})
   const [type,data]=files[path],binary=type.startsWith('font')||type.startsWith('image')
   return new Response(binary?Uint8Array.from(atob(data),c=>c.charCodeAt(0)):data,{headers:{'Content-Type':type,'Cache-Control':binary?'public,max-age=86400':'no-cache','X-Content-Type-Options':'nosniff'}})

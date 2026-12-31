@@ -163,3 +163,16 @@ test('Invalid room codes, oversized requests and unknown tracks are rejected',as
  assert.ok((await call('create',{name:'N',track:6,look:1})).error)
  assert.ok((await call('create',{name:'N',look:2,track:0,tooLong:'x'.repeat(800)})).error)
 })
+import {serveGame} from './src/api.js'
+test('Direct race sync accepts the game origin only and needs no cookies',async()=>{
+ const call=(origin,method)=>serveGame(new Request('https://localhost/api',{method,headers:{origin,'Content-Type':'application/json'},body:method==='POST'?JSON.stringify({kind:'sync',code:'ABCDE'}):undefined}),database())
+ const allowed='https://sthlm-kart.vercel.app'
+ for(const method of ['OPTIONS','POST']){
+  const r=await call(allowed,method)
+  assert.equal(r.headers.get('access-control-allow-origin'),allowed)
+  assert.equal(r.headers.get('access-control-allow-credentials'),null)
+  assert.equal(r.status,method==='OPTIONS'?204:404)
+  const other=await call('https://example.org',method)
+  assert.equal(other.headers.get('access-control-allow-origin'),null)
+ }
+})

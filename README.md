@@ -34,3 +34,5 @@ Installera Node.js 24. Kör `npm ci` och `npm run dev` i projektmappen. Öppna d
 ## Publicering
 
 `npm run build` bygger också webbversionen i `dist/web`. Vercel använder `vercel.json` och skickar /api till samma publicerade Sites-server som originalspelet. Håll Sites-servern publicerad för att behålla flerspelarläget. Vid ändringar av serverlogik eller banor behöver servern och webbversionen uppdateras tillsammans.
+
+På produktionsdomänen sthlm-kart.vercel.app går positionsuppdateringarna direkt till spelservern när webbläsaren tillåter det. Inga cookies skickas. Vid nätverksfel används Vercels /api-väg igen.
