@@ -2,6 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {api} from './src/api.js'
 import {advance,driver,roads,ranking,laps} from './src/physics.js'
+import {dispatch,pursue} from './src/pursuit.js'
 import {database} from './local-db.js'
 function server(){
  const db=database()
@@ -17,13 +18,22 @@ test('All tracks support three complete laps with computer drivers',()=>{
  for(const p of r.players){assert.ok(p.time>50&&p.time<140);assert.equal(p.s,laps*roads[track].len)}
  }
 })
-test('Steer, drift, release for boost, brake, hit barrier',()=>{
+test('Steer, drift, release for boost, brake, cross curb and hit a post',()=>{
  const p=driver('Ada',0,0),r={track:0,t:0,players:[p]}
  p.input=1;advance(r,1.3);assert.ok(p.v>12)
  p.input=25;advance(r,1.96);assert.ok(p.charge>.54)
  p.input=1;advance(r,2);assert.ok(p.boost)
  p.input=2;advance(r,3.2);assert.equal(p.v,0)
- p.input=9;advance(r,5.3);assert.ok(p.x<=6.35&&p.hit>0)
+ p.input=9
+ let furthest=0
+ while(r.t<5.3&&!p.crash){
+  advance(r,r.t+tick)
+  furthest=Math.max(furthest,p.x)
+ }
+ assert.ok(furthest>6.35&&p.hit>0)
+ assert.equal(p.damage,'post')
+ assert.equal(p.v,0)
+ advance(r,5.3);assert.ok(!p.crash&&p.v>0)
 })
 test('Contact pushes opponents apart, finish time decides winner',()=>{
  const a=driver('A',1,0),b=driver('B',2,1)
@@ -48,13 +58,18 @@ test('Four concurrent clients, authorization, countdown, full race and rematch',
  assert.ok(!JSON.stringify(start).includes(host.key))
  now+=3000
  assert.equal((await call('sync',users[0])).players[0].s,-3)
- let states
+ let states,sawPolice=false
  for(let i=0;i<1300;i++){
  now+=100
  states=await Promise.all(users.map(u=>call('sync',u)))
  for(const s of states)assert.ok(!s.error)
+ if(states[0].patrol.unit){
+  sawPolice=true
+  for(const s of states)assert.deepEqual(s.patrol,states[0].patrol)
+ }
  if(states.every(s=>s.stage==='done'))break
  }
+ assert.ok(sawPolice)
  for(const s of states){
  assert.equal(s.stage,'done');assert.ok(s.players.every(p=>p.time>0))
  assert.deepEqual(s.players.map(p=>p.time),states[0].players.map(p=>p.time))
@@ -174,5 +189,62 @@ test('Direct race sync accepts the game origin only and needs no cookies',async(
   assert.equal(r.status,method==='OPTIONS'?204:404)
   const other=await call('https://example.org',method)
   assert.equal(other.headers.get('access-control-allow-origin'),null)
+ }
+})
+test('Leaving the road causes contact with scenery or a fall from the bridge',()=>{
+ for(const [kind,track] of [['house',0],['tree',0],['parked',0],['water',5]]){
+  const road=roads[track]
+  const s=road.street.findIndex(a=>a.right.kind===kind&&a.right.x>a.width+.02)
+  assert.ok(s>=0,kind)
+  const p=driver('Ada',0,0),r={track,t:0,players:[p]}
+  Object.assign(p,{s,x:road.street[s].right.x-.01,dx:6,v:18,input:9})
+  advance(r,tick)
+  assert.equal(p.damage,kind);assert.ok(p.crash>0)
+  assert.equal(p.v,0);assert.equal(p.accidents,1)
+  p.input=1
+  advance(r,1.5)
+  assert.ok(p.v>0&&p.x<road.street[s].width)
+ }
+})
+test('Lift before a sharp bend to avoid the high speed slide',()=>{
+ const road=roads[0]
+ const corner=road.samples.reduce((a,b,i)=>Math.abs(b.turn)>Math.abs(road.samples[a].turn)?i:a,0)
+ const run=input=>{
+  const p=driver('Ada',0,0),r={track:0,t:0,players:[p]}
+  Object.assign(p,{s:corner-48,v:51,input,x:0})
+  let slip=0
+  while(!p.crash&&p.s<corner+8&&r.t<2){
+   p.input=input | (p.s>corner-19 && p.s<corner+4 ? (road.samples[corner].turn>0?8:4) : 0)
+   advance(r,r.t+tick)
+   slip=Math.max(slip,Math.abs(p.slide))
+  }
+  return {slip,p}
+ }
+ const gas=run(1),lift=run(0)
+ assert.ok(gas.slip>10&&gas.slip>lift.slip*2)
+ assert.ok(gas.p.accidents===1&&lift.p.s>=corner+8)
+ assert.equal(lift.p.accidents,0)
+})
+test('A patrol can be outrun, catch the driver, or abandon a disconnected target',()=>{
+ const seed=dispatch(11)
+ assert.notEqual(seed.next,dispatch(21).next)
+ for(const reason of ['escape','caught','left','crash']){
+  const p=driver('Ada',0,0),bot=driver('Bot',1,1,true)
+  const r={patrol:structuredClone(seed),t:seed.next,players:[p,bot]}
+  const update=()=>pursue(r,roads[0],tick)
+  p.v=12;bot.v=44;update();assert.equal(r.patrol.unit,null)
+  p.v=32;update();assert.equal(r.patrol.unit.target,0)
+  const u=r.patrol.unit
+  if(reason==='escape')p.s=u.s+70
+  if(reason==='caught'){p.s=u.s+3;u.x=p.x}
+  if(reason==='left')p.left=true
+  if(reason==='crash'){p.crash=.7;u.s=p.s+5}
+  update()
+  assert.equal(r.patrol.unit,null)
+  assert.ok(r.patrol.next>r.t)
+  if(reason==='caught')assert.ok(p.v<10&&p.stunned>0)
+  else assert.equal(p.v,32)
+  if(reason==='crash')assert.equal(r.patrol.notice.message,'')
+  if(reason==='escape')assert.equal(r.patrol.notice.message,'Du kom undan!')
  }
 })

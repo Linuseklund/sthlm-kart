@@ -1,3 +1,4 @@
+import {dispatch} from './pursuit.js'
 import {driver,roads,advance,deadline,clamp,tick} from './physics.js'
 const validName = s=>typeof s==='string'&&s.trim().length>0&&s.length<=14&&!/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/.test(s)
 const validCode=s=>typeof s==='string'&&/^[A-HJ-NP-Z2-9]{5}$/.test(s)
@@ -117,7 +118,7 @@ export async function api(req,db){
    }
    const players=r.players.filter(a=>!a.left&&now-a.last<30000).map((a,j)=>({...driver(a.name,a.look,j),last:a.last,token:a.token}))
    const me=players.findIndex(a=>a.token===p.token)
-   Object.assign(r,{stage:kind==='again'?'lobby':'race',players,host:me,t:-4,start:now+4000,round:r.round+1})
+   Object.assign(r,{patrol:dispatch(crypto.getRandomValues(new Uint32Array(1))[0]),stage:kind==='again'?'lobby':'race',players,host:me,t:-4,start:now+4000,round:r.round+1})
   }
   // Spectators and lobby members only need an occasional heartbeat.
   if(kind==='sync'&&r.stage!=='race'&&now-row.stamp<5000){

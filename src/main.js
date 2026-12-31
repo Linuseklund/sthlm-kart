@@ -1,6 +1,7 @@
+import {dispatch} from './pursuit.js'
 import {district} from './stockholm.js'
 import {route,inputs} from './session.js'
-import {roads,point,driver,advance,laps,clamp,ranking,clothes,colors,mod,deadline,tick} from './physics.js'
+import {roads,point,driver,advance,laps,clamp,ranking,clothes,colors,mod,deadline,tick,approaching} from './physics.js'
 import {scene} from './scene.js'
 import {sound} from './sound.js'
 const $=id=>document.getElementById(id)
@@ -76,7 +77,7 @@ function map(k,markers=false){
  const r=roads[k],xs=r.samples.map(a=>a.x),zs=r.samples.map(a=>a.z),x=Math.min(...xs),z=Math.min(...zs)
  const w=Math.max(...xs)-x,h=Math.max(...zs)-z,s=100/Math.max(w,h)
  const pts=r.samples.filter((_,i)=>i%4===0).map(p=>p.x.toFixed(1)+','+p.z.toFixed(1)).join(' ')
- return `<svg viewBox="${x-12/s} ${z-12/s} ${w+24/s} ${h+24/s}"><polygon fill="none" stroke="#061539" stroke-width="${markers?11/s:15/s}" points="${pts}"/><polygon fill="none" stroke="currentColor" stroke-width="${markers?6/s:8/s}" points="${pts}"/><circle fill="#ffda16" r="${7/s}"/>${markers?race.players.map((p,i)=>`<circle id="dot${i}" fill="${colors[p.look]}" r="${(me===i?7:5)/s}" stroke="${me===i?'#ffeb52':'#fff'}" stroke-width="${2/s}"/>`).join(''):''}</svg>`
+ return `<svg viewBox="${x-12/s} ${z-12/s} ${w+24/s} ${h+24/s}"><polygon fill="none" stroke="#061539" stroke-width="${markers?11/s:15/s}" points="${pts}"/><polygon fill="none" stroke="currentColor" stroke-width="${markers?6/s:8/s}" points="${pts}"/><circle fill="#ffda16" r="${7/s}"/>${markers?`<circle id="patrolDot" fill="#0055ff" stroke="white" r="${6/s}" stroke-width="${3/s}" display="none"/>`:""}${markers?race.players.map((p,i)=>`<circle id="dot${i}" fill="${colors[p.look]}" r="${(me===i?7:5)/s}" stroke="${me===i?'#ffeb52':'#fff'}" stroke-width="${2/s}"/>`).join(''):''}</svg>`
 }
 function choose(){
  screen='tracks'
@@ -107,7 +108,7 @@ function results(){
 }
 function info(exit=false){
  release();if(race&&!room){paused=true;sound.stop()}
- modal.innerHTML=circle('close','close','Stäng','close')+(exit?`<h2>Lämna loppet?</h2><p>${room?'De andra förarna kan fortsätta tävla.':'Din tid i det här loppet försvinner.'}</p><div class="row">${btn('leave','Lämna','exit')}${btn('close','Fortsätt')}</div>`:`<h2>Så spelar du</h2><p>Välj namn och folkdräkt. Skapa ett lopp och dela koden med upp till tre vänner, eller kör solo mot tre datorförare.</p><p><b>Styr</b> med pilarna. Håll inne gasen och bromsa inför snäva kurvor. Du kan preja andra bilar.</p><p><b>Drifta</b> genom att hålla in drift medan du svänger i fart. På mobilen håller driftknappen också gasen åt dig. Släpp när mätaren är gul för en boost!</p><p><b>På dator</b> använder du piltangenterna eller WASD och mellanslag för drift.</p><p>Först över mål efter tre varv vinner dalahästen.</p>${primary('close','Jag fattar!','wheel')}`)
+ modal.innerHTML=circle('close','close','Stäng','close')+(exit?`<h2>Lämna loppet?</h2><p>${room?'De andra förarna kan fortsätta tävla.':'Din tid i det här loppet försvinner.'}</p><div class="row">${btn('leave','Lämna','exit')}${btn('close','Fortsätt')}</div>`:`<h2>Så spelar du</h2><p>Välj namn och folkdräkt. Skapa ett lopp och dela koden med upp till tre vänner, eller kör solo mot tre datorförare.</p><p><b>Styr</b> med pilarna. Släpp gasen före skarpa kurvor. Du kan preja andra förare, köra av vägen och krocka med hus.</p><p><b>Drifta</b> genom att hålla in drift medan du svänger i fart. På mobilen kan du dra tummen från Gas till Drift. Släpp när mätaren är gul för en boost!</p><p><b>Blåljus?</b> Håll undan tills polisen ger upp. Om den hinner ikapp och nuddar dig tappar du fart.</p><p><b>På dator</b> använder du piltangenterna eller WASD och mellanslag för drift.</p><p>Först över mål efter tre varv vinner dalahästen.</p>${primary('close','Jag fattar!','wheel')}`)
  modal.showModal()
 }
 modal.oncancel=e=>{e.preventDefault();if(screen!=='results')handle('close')}
@@ -223,7 +224,7 @@ async function handle(a){
  const others=names.filter(n=>n!==name)
  const ps=[driver(name,look,0),...[1,2,3].map(i=>driver(others[(look+i)%4],(look+i)%4,i,true))]
  ps[0].s=ps[1].s=-7;ps[2].s=ps[3].s=-3
- begin({track,t:-3.5,players:ps})
+ begin({track,t:-3.5,players:ps,patrol:dispatch(crypto.getRandomValues(new Uint32Array(1))[0])})
  }else if(room)net('again',{track})
  else net('create',{name,look,track})
  }else if(a==='enter')net('join',{name,look,code:$('code').value.trim().toUpperCase()})
@@ -279,7 +280,7 @@ let frameId
 function begin(r){
  cancelAnimationFrame(frameId);release(false);race=r;screen='race';renderState=structuredClone(r.players)
  modal.close();document.body.classList.add('play');hud.hidden=false;nav()
- hud.innerHTML=`<div id="stats"></div><div id="clock"></div><div id="district"></div><div id="limit" hidden></div><div id="map">${map(track,true)}</div><div id="count"></div><div id="speed"><b id="kmh"></b> km/h</div><div id="boost" hidden></div>
+ hud.innerHTML=`<div id="stats"></div><div id="clock"></div><div id="district"></div><div id="warning" hidden></div><div id="mirror" hidden><span id="chase"></span></div><div id="limit" hidden></div><div id="map">${map(track,true)}</div><div id="count"></div><div id="speed"><b id="kmh"></b> km/h</div><div id="boost" hidden></div>
  ${r.players.map((p,i)=>`<div id="tag${i}" hidden class="tag">${esc(p.name)}</div>`).join('')}
  <div id="controls"><div class="pad"><button aria-label="Vänster" data-key="4">${icon('back')}</button><button aria-label="Höger" data-key="8">${icon('right')}</button></div><div class="pad"><button class="drift" data-key="17">Drift</button><button class="brake" data-key="2">Broms</button><button class="gas" data-key="1">Gas</button></div></div>
  <div id="keys">← → Styr &nbsp; ↑ Gas &nbsp; ↓ Broms &nbsp; ␣ Drift</div>`
@@ -304,7 +305,24 @@ function frame(now){
  const v=point(road,s),dot=$('dot'+i)
  dot.setAttribute('cx',v.x);dot.setAttribute('cy',v.z);dot.style.display=a.left?'none':''
  })
- world.draw(renderState,dt,now)
+ const {unit,notice}=race.patrol||{}
+ const gap=unit?Math.abs(unit.s-p.s):Infinity
+ const dot=$('patrolDot')
+ dot.setAttribute('display',unit?'inline':'none')
+ if(unit){
+  const pos=point(road,unit.s)
+  dot.setAttribute('cx',pos.x);dot.setAttribute('cy',pos.z)
+  if(unit.target===me)$('chase').textContent='POLIS · '+Math.round(gap)+' m'
+ }
+ world.draw(renderState,dt,now,race.patrol)
+ const bend=approaching(road,p.s,p.v)
+ const warning=p.crash?(p.damage==='water'?'I vattnet!':p.damage==='out'?'Av vägen!':'Krock!'):
+  notice?.target===me?notice.message:
+  p.off>.12?'Trottoar':!p.drift&&Math.abs(p.slide)>4?'Sladd!':
+  !p.drift&&bend.dir&&p.v>bend.speed-1.5?(bend.dir<0?'← Släpp gasen':'Släpp gasen →'):''
+ const label=$('warning')
+ label.hidden=!warning
+ if(label.textContent!==warning)label.textContent=warning
  const runners=race.players.filter(a=>!a.left||a.time)
  const pos=ranking(runners).indexOf(p)+1
  const place=district(track,mod(p.s,road.len))
@@ -324,7 +342,7 @@ function frame(now){
  boost.textContent=p.boost?'Boost!':p.charge>.54?'Släpp för boost':'Drift '+Math.round(p.charge/.54*100)+' %'
  boost.style.color=p.charge>.54||p.boost?'#ffda25':'#82e7ff'
  }
- sound.drive(p)
+ sound.drive(p,unit?Math.max(0,1-gap/85):0)
  if(!room&&(p.time||race.t+tick>deadline(race)+1e-8))results()
 }
 let saved

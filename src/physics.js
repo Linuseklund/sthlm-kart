@@ -1,3 +1,5 @@
+import {streetPlan,streetAt} from './streets.js'
+import {pursue} from './pursuit.js'
 export const clothes=['Dalarna','Leksand','Skåne','Jämtland']
 export const colors=['#ff403d','#318eff','#05bd8c','#ffab0c']
 export const laps=3
@@ -45,12 +47,13 @@ function path(track,index){
 }
 export const angleDiff=(a,b)=>mod(a-b+Math.PI,2*Math.PI)-Math.PI
 export const roads=tracks.map(path)
+roads.forEach(streetPlan)
 export function point(road,s,side=0){
  const d=mod(s,road.len),i=Math.floor(d),f=d-i
  const a=road.samples[i],b=road.samples[(i+1)%road.len],h=a.h+angleDiff(b.h,a.h)*f
  return {x:a.x+(b.x-a.x)*f+side*Math.cos(h),z:a.z+(b.z-a.z)*f+side*Math.sin(h),y:a.y+(b.y-a.y)*f,h,slope:a.slope,turn:a.turn}
 }
-export const driver=(name,look,i,bot=false)=>({name,look,bot,i,s:-3-4*Math.floor(i/2),x:i%2?2:-2,v:0,dx:0,steer:0,charge:0,boost:0,drift:false,time:0,input:0,hit:0})
+export const driver=(name,look,i,bot=false)=>({name,look,bot,i,s:-3-4*Math.floor(i/2),x:i%2?2:-2,v:0,dx:0,steer:0,charge:0,boost:0,drift:false,time:0,input:0,hit:0,crash:0,stunned:0,off:0,slide:0,damage:'',accidents:0})
 export const ranking=ps=>[...ps].sort((a,b)=>{
  if(a.time||b.time)return (a.time||Infinity)-(b.time||Infinity)
  return Number(!!a.left)-Number(!!b.left)||b.s-a.s
@@ -59,40 +62,87 @@ export const deadline=r=>Math.min(360,...r.players.filter(p=>p.time).map(p=>p.ti
 function finish(p,line,time){
  p.time=time;p.s=line;p.v=p.dx=p.boost=p.charge=0;p.drift=false
 }
+function collision(p,road){
+ if(p.time||p.left||p.crash)return
+ const surface=streetAt(road,p.s)
+ const side=Math.sign(p.x),edge=side>0?surface.right:surface.left
+ if(Math.abs(p.x)<edge.x)return
+ p.x=side*edge.x
+ p.damage=edge.kind
+ p.crash=edge.kind==='water'?1.32:edge.kind==='out'?.92:.72
+ p.accidents=(p.accidents||0)+1
+ p.dx=p.v=p.boost=p.charge=p.slide=0
+ p.drift=false;p.hit=.35
+}
+export function approaching(road,s,v){
+ let speed=51,dir=0,dist=0
+ for(let d=3;d<Math.max(23,v*1.33);d+=3){
+  const turn=road.samples[Math.floor(mod(s+d,road.len))].turn
+  const safe=Math.sqrt(26/Math.max(.001,Math.abs(turn))+2*17*(d-3))
+  if(safe<speed){speed=safe;dir=Math.sign(turn);dist=d}
+ }
+ return {speed,dir,dist}
+}
 export function step(r,dt){
  const road=roads[r.track],ps=r.players,line=road.len*laps
  r.t+=dt
  for(const p of ps){
   if(p.time||p.left)continue
-  const {turn,slope}=point(road,p.s+3)
+  p.hit=Math.max(0,p.hit-dt)
+  p.stunned=Math.max(0,(p.stunned||0)-dt)
+  if(p.crash>0){
+   p.crash=Math.max(0,p.crash-dt)
+   if(!p.crash){
+    p.x=Math.sign(p.x)*2.65;p.steer=0;p.off=0;p.v=5;p.hit=0
+   }
+   continue
+  }
+  const {turn,slope}=point(road,p.s+2)
+  const surface=streetAt(road,p.s)
   while(p.queued?.length&&p.queued[0][0]<=r.t)p.input=p.queued.shift()[1]
   let gas=p.input&1,brake=p.input&2,steer=((p.input&8)?1:0)-((p.input&4)?1:0),drift=p.input&16
   if(p.bot){
-   const target=2.8*Math.sin(p.s/24+p.i*3)+turn*45
-   steer=clamp((target-p.x)*.46-p.dx*.08+turn*p.v*p.v*.018,-1,1)
-   gas=p.v<25.5+p.i*1.15+1.6*Math.sin(r.t+p.i)-Math.abs(turn)*65
+   const target=1.95*Math.sin(p.s/27+p.i*3)+turn*40
+   const limit=Math.min(29+p.i*2.6+Math.sin(r.t+p.i),approaching(road,p.s,p.v).speed*.88)
+   steer=clamp((target-p.x)*.36-p.dx*.06+turn*p.v*p.v*.014,-1,1)
+   gas=p.v<limit; brake=p.v>limit+4
   }
-  p.hit=Math.max(0,p.hit-dt)
+  if(p.stunned){gas=drift=0;steer=0}
+  const sidewalk=!surface.junction&&Math.abs(p.x)>surface.width
+  p.off=sidewalk?(p.off||0)+dt:0
   p.steer+=(steer-p.steer)*Math.min(1,dt*10)
-  p.drift=!!drift&&Math.abs(p.steer)>.24&&p.v>8&&!brake
+  p.drift=!!drift&&Math.abs(p.steer)>.24&&p.v>9&&!brake&&!sidewalk
   if(p.drift)p.charge=Math.min(1.7,p.charge+dt)
   else {
-   if(p.charge>.54&&!brake)p.boost=.42+p.charge*.44
+   if(p.charge>.54&&!brake&&!sidewalk)p.boost=.42+p.charge*.44
    p.charge=0
   }
-  p.boost=brake?0:Math.max(0,p.boost-dt)
-  const max=p.boost?44:32
-  p.v=clamp(p.v+dt*(brake?-28:p.boost?28:gas?15-.34*p.v: -6),0,Math.max(max,p.v-17*dt))
-  if(p.v>0)p.v=Math.max(0,p.v-dt*(slope*9+Math.abs(p.steer)*(p.drift?1.6:2.4)))
-  p.dx+=dt*((p.steer*Math.min(11,p.v*.59)*(p.drift?1.45:1)-p.dx)*(p.drift?4.7:7.6)-turn*p.v*p.v*(p.drift?.58:.93))
+  p.boost=brake||sidewalk?0:Math.max(0,p.boost-dt)
+  const max=p.boost?61:51
+  const accel=brake?-39:p.boost?30:p.drift?-6:gas?23-.31*p.v:-17
+  p.v=clamp(p.v+dt*(accel-(sidewalk?17:0)),0,Math.max(max,p.v-19*dt))
+  if(p.v>0)p.v=Math.max(0,p.v-dt*(slope*9+Math.abs(p.steer)*2.1))
+  // Above the grip limit, outward slip accumulates even at full steering lock.
+  const demand=Math.abs(turn)*p.v*p.v
+  const grip=sidewalk?16:p.drift?43:gas?26:34
+  const skid=Math.max(0,demand-grip)
+  p.slide=(p.slide||0)*Math.exp(-dt*(skid?2.65:6.5))-Math.sign(turn)*skid*dt*1.48
+  p.slide=clamp(p.slide,-32,32)
+  const lock=clamp(1-skid/77,.24,1)
+  const response=p.drift?5:8
+  const steering=p.steer*Math.min(11,p.v*.54)*(p.drift?1.05:1)*lock
+  const force=steering+p.slide-turn*p.v*p.v*(p.drift?.056:.113)
+  p.dx+=(force-p.dx)*Math.min(1,response*dt)
   p.x+=dt*p.dx
+  collision(p,road)
+  if(p.crash)continue
   // The inside line is shorter.
   const advance=dt*p.v*clamp(1+turn*p.x,.85,1.15)
   p.s+=advance
   if(p.s>=line)finish(p,line,r.t-dt*clamp((p.s-line)/Math.max(1e-8,advance),0,1))
  }
  for(const a of ps)for(const b of ps){
-  if(a.i>=b.i||a.left||b.left||a.time||b.time)continue
+  if(a.i>=b.i||a.left||b.left||a.time||b.time||a.crash||b.crash)continue
   const ds=mod(b.s-a.s+road.len/2,road.len)-road.len/2,dx=b.x-a.x
   if(Math.abs(ds)>=2.9||Math.abs(dx)>=2.18)continue
   if(Math.abs(ds)>1.9&&Math.abs(dx)<1.5){
@@ -110,11 +160,8 @@ export function step(r,dt){
   }
   a.hit=b.hit=.15
  }
- for(const p of ps)if(Math.abs(p.x)>6.35){
-  p.x=Math.sign(p.x)*6.34
-  p.v*=Math.abs(p.dx)>2?.76:.963
-  p.dx*=-.47;p.boost=p.charge=0;p.hit=.23
- }
+ for(const p of ps)collision(p,road)
+ pursue(r,road,dt)
 }
 // Absolute target time preserves the remainder between frames and network updates.
 export const tick=1/60

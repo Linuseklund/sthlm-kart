@@ -223,9 +223,7 @@ export function stockholm(k,{box,ball,cyl,cone,cap,roof,origin,place,sign,flag,t
   // Slussbron, golden girders spanning the locks.
   for(let i=878;i<936;i+=2)for(const d of [-1,1]){
    place(i,d*8.34)
-   box(0xe5ae42,0,-.31,0,1.25,3.1,2.7)
-   cyl(steel,0,1.63,0,.1,.84,.1)
-   box(steel,0,2.04,0,.1,.1,2.4)
+   box(0xe5ae42,0,-1.42,0,1.25,2.6,2.7)
   }
  }
  if(k===4){
@@ -296,14 +294,12 @@ export function stockholm(k,{box,ball,cyl,cone,cap,roof,origin,place,sign,flag,t
     box(0x243b59,0,2.9,0,4.1,1.45,3.82)
    }
   }
-  // Both spans have open sightlines above the handrail.
+  // Bridge decks with an open edge and lamp posts.
   for(const [from,to] of [[0,214],[490,795]]){
    for(let s=from;s<to;s+=3){
     place(s,0,0,true)
     box(stone,0,-.72,0,18,1.26,3.62)
     for(const side of [-1,1]){
-     box(green,side*8.46,1.33,0,.21,.17,3.59)
-     box(green,side*8.46,.76,0,.15,1.25,.13)
      if(s%24===from%24){
       cyl(steel,side*8.67,4.15,0,.17,8.3,.17)
       box(steel,side*7.58,8.2,0,2.31,.16,.2)

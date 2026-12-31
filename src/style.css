@@ -138,7 +138,7 @@ button{font-size:16px;min-height:36px;border-radius:10px}.primary{min-height:43p
  #district{top:calc(max(13px,env(safe-area-inset-top)) + 53px);left:8px;font-size:14px;padding:4px 9px}
  #limit{top:calc(max(13px,env(safe-area-inset-top)) + 91px);font-size:14px}
  #map{top:calc(max(13px,env(safe-area-inset-top)) + 53px)}
- .pad button{max-width:106px;max-height:116px}
+ .pad button:not(.drift){max-width:106px;max-height:116px}
 }
 @media(max-height:570px) and (orientation:landscape){
  #district{top:calc(max(13px,env(safe-area-inset-top)) + 48px);font-size:14px;padding:4px 9px}
@@ -175,4 +175,25 @@ button{font-size:16px;min-height:36px;border-radius:10px}.primary{min-height:43p
 }
 @media(max-height:850px) and (orientation:portrait){
  #stack:has(.install){gap:10vh}
+}
+#mirror,#chase{position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap}
+#mirror{top:calc(max(13px,env(safe-area-inset-top)) + 53px);width:clamp(168px,24vw,300px);aspect-ratio:3.75;outline:3px solid #082458;box-shadow:0 0 0 6px #49baffb0;z-index:2}
+#chase,#warning{background:#053da2;color:#fff;font:17px Race;border-radius:8px;padding:3px 9px}
+#chase{top:100%;border:1px solid #75c4ff}
+#warning{position:absolute;top:calc(max(13px,env(safe-area-inset-top)) + 107px);left:max(15px,env(safe-area-inset-left));background:#ffda25;color:#061838;text-transform:uppercase;z-index:2}
+@media(max-width:700px),(max-height:510px){
+ #warning{top:calc(max(13px,env(safe-area-inset-top)) + 84px);font-size:14px}
+ #chase{font-size:13px}
+ #hud:has(#mirror:not([hidden])) #boost{top:55%}
+}
+@media(max-width:575px) and (orientation:portrait){
+ #mirror{top:calc(max(13px,env(safe-area-inset-top)) + 153px)}
+ #warning{left:8px}
+}
+@media(max-height:510px) and (orientation:landscape){
+ #mirror{top:calc(max(10px,env(safe-area-inset-top)) + 43px);width:155px}
+}
+#mirror:not([hidden])+#limit{top:calc(max(13px,env(safe-area-inset-top)) + 144px);left:max(15px,env(safe-area-inset-left));transform:none}
+@media(max-height:510px),(max-width:700px){
+ #mirror:not([hidden])+#limit{top:calc(max(13px,env(safe-area-inset-top)) + 113px);font-size:14px}
 }

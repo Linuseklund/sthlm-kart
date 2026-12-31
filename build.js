@@ -7,7 +7,7 @@ export async function bundle(){
  await mkdir(out,{recursive:true})
  const assets={}
  for(const file of await readdir('assets')){
-  const type={png:'image/png',webp:'image/webp',woff2:'font/woff2'}[file.split('.').at(-1)]
+  const type={mp3:'audio/mpeg',png:'image/png',webp:'image/webp',woff2:'font/woff2'}[file.split('.').at(-1)]
   if(type)assets['/'+file]=[type,(await readFile('assets/'+file)).toString('base64')]
  }
  const js=await build({entryPoints:['src/main.js'],bundle:true,format:'esm',minify:true,write:false})
@@ -20,7 +20,7 @@ export async function bundle(){
   .replace('__VERSION__',version).replace('__OFFLINE_FILES__',JSON.stringify(Object.keys(assets)))]
  await mkdir('dist/web',{recursive:true})
  for(const [path,[mime,data]] of Object.entries(assets)){
-  const binary=mime.startsWith('font')||mime.startsWith('image')
+  const binary=mime.startsWith('audio')||mime.startsWith('font')||mime.startsWith('image')
   await writeFile('dist/web'+(path==='/'?'/index.html':path),binary?Buffer.from(data,'base64'):data)
  }
  const worker=`import {serveGame} from './src/api.js';const files=${JSON.stringify(assets)}
@@ -28,7 +28,7 @@ export async function bundle(){
   const path=new URL(req.url).pathname
   if(path==='/api')return serveGame(req,env.DB)
   if(!Object.hasOwn(files,path))return new Response('Sidan saknas',{status:404})
-  const [type,data]=files[path],binary=type.startsWith('font')||type.startsWith('image')
+  const [type,data]=files[path],binary=type.startsWith('audio')||type.startsWith('font')||type.startsWith('image')
   return new Response(binary?Uint8Array.from(atob(data),c=>c.charCodeAt(0)):data,{headers:{'Content-Type':type,'Cache-Control':binary?'public,max-age=86400':'no-cache','X-Content-Type-Options':'nosniff'}})
  }}`
  await build({stdin:{contents:worker,resolveDir:process.cwd()},bundle:true,format:'esm',minify:true,outfile:out+'/index.js'})
