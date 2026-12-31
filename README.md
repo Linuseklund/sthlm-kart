@@ -8,7 +8,7 @@ Svenskt arkadracingspel för 1–4 personer. Välj förarnamn och en av fyra fol
 
 **Skapa lopp** öppnar banval och sedan ett rum. Dela inbjudan eller ge kompisarna den fem tecken långa rumskoden. Varje spelare använder sin egen telefon. På startsidan väljer de **Gå med**, eller rumsknappen om de har öppnat en inbjudningslänk. Värden startar när alla är med.
 
-Gasa på rakorna och släpp gasen eller bromsa inför kurvorna. Styr med pilarna. Dra tummen mellan knapparna för att växla. På mobilen kan du dra tummen från Gas till Drift. Håll drift medan du svänger och släpp vid gul indikator för boost. På tangentbord används WASD eller piltangenterna och mellanslag för drift. Först efter tre varv vinner. Övriga får 45 sekunder på sig efter vinnaren. Maximal tävlingstid är sex minuter.
+Gasa på rakorna och släpp gasen eller bromsa inför kurvorna. Styr med pilarna. Dra tummen mellan knapparna för att växla. Håll gasen inne och styr in i en kurva i fart för att drifta. Släpp styrningen när indikatorn blir gul och håll kvar gasen för att få boost. När du släpper gasen avbryts boosten och bilen rullar tills den stannar. På tangentbord används WASD eller piltangenterna. Först efter tre varv vinner. Övriga får 45 sekunder på sig efter vinnaren. Maximal tävlingstid är sex minuter.
 
 Toppfarten är ungefär 184 km/h och med boost kan du nå 220 km/h. Går du in i en kurva för fort kan bilen börja sladda. Släpp gasen och styr tillbaka mot körbanan. Det finns inga sargkanter. Trottoaren bromsar bilen och du kan krocka med fasader, träd, stolpar och parkerade bilar. Efter en krasch ställs bilen tillbaka på gatan.
 

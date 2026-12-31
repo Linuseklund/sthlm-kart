@@ -18,22 +18,46 @@ test('All tracks support three complete laps with computer drivers',()=>{
  for(const p of r.players){assert.ok(p.time>50&&p.time<140);assert.equal(p.s,laps*roads[track].len)}
  }
 })
-test('Steer, drift, release for boost, brake, cross curb and hit a post',()=>{
+test('Only gas launches a kart. Steering, braking and recovery cannot accelerate it',()=>{
+ for(const track of roads.keys()){
+  const p=driver('Ada',0,0),r={track,t:0,players:[p]},start=p.s
+  for(const input of [0,4,8,2,16,24]){
+   p.input=input;advance(r,r.t+1)
+   assert.equal(p.s,start);assert.equal(p.v,0);assert.equal(p.x,-2)
+   assert.ok(!p.drift&&!p.boost)
+  }
+  p.crash=.2;p.input=0;advance(r,r.t+1)
+  assert.equal(p.s,start);assert.equal(p.v,0)
+  p.input=1;advance(r,r.t+.7);assert.ok(p.v>12)
+  p.input=2;advance(r,r.t+.7);assert.equal(p.v,0)
+ }
+})
+test('Steer under power for automatic drift, straighten for boost, lift to coast',()=>{
  const p=driver('Ada',0,0),r={track:0,t:0,players:[p]}
- p.input=1;advance(r,1.3);assert.ok(p.v>12)
- p.input=25;advance(r,1.96);assert.ok(p.charge>.54)
- p.input=1;advance(r,2);assert.ok(p.boost)
- p.input=2;advance(r,3.2);assert.equal(p.v,0)
- p.input=9
+ Object.assign(p,{s:130,x:-3,v:28,input:9})
+ advance(r,.08);assert.equal(p.drift,false)
+ advance(r,.74);assert.ok(p.drift&&p.charge>.54)
+ const cancelled=structuredClone(r)
+ cancelled.players[0].input=8
+ advance(cancelled,.8)
+ assert.ok(!cancelled.players[0].drift&&!cancelled.players[0].boost)
+ p.input=1;advance(r,.8);assert.ok(p.boost)
+ const v=p.v
+ p.input=0;advance(r,.9);assert.ok(!p.boost&&p.v<v)
+ p.input=2;advance(r,2);assert.equal(p.v,0)
+})
+test('Steer across a curb, hit a post and resume on gas',()=>{
+ const p=driver('Ada',0,0),r={track:0,t:0,players:[p]}
+ Object.assign(p,{s:35.3,x:4.7,input:9})
  let furthest=0
- while(r.t<5.3&&!p.crash){
+ while(r.t<2.1&&!p.crash){
   advance(r,r.t+tick)
   furthest=Math.max(furthest,p.x)
  }
  assert.ok(furthest>6.35&&p.hit>0)
  assert.equal(p.damage,'post')
  assert.equal(p.v,0)
- advance(r,5.3);assert.ok(!p.crash&&p.v>0)
+ advance(r,2.1);assert.ok(!p.crash&&p.v>0)
 })
 test('Contact pushes opponents apart, finish time decides winner',()=>{
  const a=driver('A',1,0),b=driver('B',2,1)
@@ -135,10 +159,10 @@ test('Two thumbs, slide between buttons, preserve edges while a sync is in fligh
  const c=inputs()
  c.set(12,1);c.set(19,4)
  const sent=c.packet()
- c.set(12,17);c.set(19,8)
- assert.equal(c.read(),25)
+ c.set(12,2);c.set(19,8)
+ assert.equal(c.read(),10)
  c.ack(sent.serial)
- assert.deepEqual(c.packet().changes.map(a=>a[1]),[21,25])
+ assert.deepEqual(c.packet().changes.map(a=>a[1]),[6,10])
  c.set(12,0);assert.equal(c.read(),8)
  c.release();assert.equal(c.read(),0)
 })

@@ -78,7 +78,6 @@ b{color:var(--sun);font-weight:400}
 .pad{display:flex;align-items:end;gap:10px;position:relative}
 .pad button{pointer-events:auto;touch-action:none;width:clamp(64px,9vw,100px);height:clamp(64px,9vw,100px);border:2px solid #fffd;background:#0a1f4aba;color:white;font:22px Race;text-transform:uppercase;border-radius:30%;box-shadow:0 4px 0 #0311279e}
 .pad .gas{height:clamp(82px,12vw,129px);background:#008852e8}.pad .brake{background:#bd342ee3}
-.pad .drift{position:absolute;bottom:calc(100% + 13px);left:0;width:100%;height:52px;min-height:44px;border-radius:20px;background:#ffca18ea;color:#101e40}
 .pad button.on{background:#fff;color:#0d1832}.pad svg.icon{width:55%;height:55%}
 #keys{position:absolute;bottom:3%;left:50%;transform:translateX(-50%);background:#0b1d3ccc;border-radius:24px;padding:8px 22px;white-space:nowrap}
 @media(pointer:fine) and (min-width:1000px){#controls{display:none}#speed{bottom:10%}}
@@ -114,7 +113,7 @@ button{font-size:16px;min-height:36px;border-radius:10px}.primary{min-height:43p
 #clock{font-size:19px;padding:9px 10px;left:52%}#map{width:90px;height:90px;right:9px;top:76px;padding:8px}
 .play #tools{gap:5px;right:8px}.play .circle{width:36px;min-height:36px;height:36px}
 #count{top:33%;font-size:58px}.pad{gap:6px}#controls{left:10px;right:10px}
-.pad button{width:18vw;height:20vw;font-size:19px}.pad .gas{height:25vw}.pad .drift{height:46px}
+.pad button{width:18vw;height:20vw;font-size:19px}.pad .gas{height:25vw}
 #boost{top:52%;font-size:16px}
 }
 @media(max-height:770px) and (orientation:portrait){
@@ -142,7 +141,7 @@ button{font-size:16px;min-height:36px;border-radius:10px}.primary{min-height:43p
  #district{top:calc(max(13px,env(safe-area-inset-top)) + 53px);left:8px;font-size:14px;padding:4px 9px}
  #limit{top:calc(max(13px,env(safe-area-inset-top)) + 91px);font-size:14px}
  #map{top:calc(max(13px,env(safe-area-inset-top)) + 53px)}
- .pad button:not(.drift){max-width:106px;max-height:116px}
+ .pad button{max-width:106px;max-height:116px}
 }
 @media(max-height:570px) and (orientation:landscape){
  #district{top:calc(max(13px,env(safe-area-inset-top)) + 48px);font-size:14px;padding:4px 9px}

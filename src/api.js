@@ -6,19 +6,19 @@ const validCode=s=>typeof s==='string'&&/^[A-HJ-NP-Z2-9]{5}$/.test(s)
 // Commands only affect future ticks and can never rewind another player's car.
 function controls(r,p,q){
  const changes=q.changes
- const current=Number.isInteger(q.input)?q.input&31:0
+ const current=Number.isInteger(q.input)?q.input&15:0
  if(!Array.isArray(changes)||changes.length<2||changes.length>8||
     changes.some(a=>!Array.isArray(a)||a.length!==2||!a.every(Number.isInteger))||
-    (changes.at(-1)[1]&31)!==current){
+    (changes.at(-1)[1]&15)!==current){
   if(current!==(p.queued?.at(-1)?.[1]??p.input)){p.input=current;p.queued=[]}
   return
  }
- p.input=changes[0][1]&31
+ p.input=changes[0][1]&15
  p.queued=[]
  let prev=0
  for(const [ms,bit] of changes.slice(1)){
   prev=clamp(ms/1000,prev+tick,.25)
-  p.queued.push([r.t+prev,bit&31])
+  p.queued.push([r.t+prev,bit&15])
  }
 }
 const json=(data,status=200)=>Response.json(data,{status,headers:{'cache-control':'no-store'}})

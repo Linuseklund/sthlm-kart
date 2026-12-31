@@ -93,31 +93,35 @@ export function step(r,dt){
   if(p.crash>0){
    p.crash=Math.max(0,p.crash-dt)
    if(!p.crash){
-    p.x=Math.sign(p.x)*2.65;p.steer=0;p.off=0;p.v=5;p.hit=0
+    p.x=Math.sign(p.x)*2.65;p.steer=0;p.off=0;p.v=0;p.hit=0
    }
    continue
   }
   const {turn,slope}=point(road,p.s+2)
   const surface=streetAt(road,p.s)
   while(p.queued?.length&&p.queued[0][0]<=r.t)p.input=p.queued.shift()[1]
-  let gas=p.input&1,brake=p.input&2,steer=((p.input&8)?1:0)-((p.input&4)?1:0),drift=p.input&16
+  let gas=p.input&1,brake=p.input&2,steer=((p.input&8)?1:0)-((p.input&4)?1:0)
   if(p.bot){
    const target=1.95*Math.sin(p.s/27+p.i*3)+turn*40
    const limit=Math.min(29+p.i*2.6+Math.sin(r.t+p.i),approaching(road,p.s,p.v).speed*.88)
    steer=clamp((target-p.x)*.36-p.dx*.06+turn*p.v*p.v*.014,-1,1)
    gas=p.v<limit; brake=p.v>limit+4
   }
-  if(p.stunned){gas=drift=0;steer=0}
+  if(p.stunned){gas=0;steer=0}
   const sidewalk=!surface.junction&&Math.abs(p.x)>surface.width
   p.off=sidewalk?(p.off||0)+dt:0
   p.steer+=(steer-p.steer)*Math.min(1,dt*10)
-  p.drift=!!drift&&Math.abs(p.steer)>.24&&p.v>9&&!brake&&!sidewalk
+  // A sustained turn under power starts a drift. Taps still allow lane changes.
+  const powered=!!gas&&!brake&&!sidewalk
+  const intoBend=steer*turn>.008&&steer*p.steer>.72&&p.v>16
+  const holding=p.drift&&steer*p.steer>0&&p.v>9
+  p.drift=!p.bot&&powered&&!p.boost&&(intoBend||holding)
   if(p.drift)p.charge=Math.min(1.7,p.charge+dt)
   else {
-   if(p.charge>.54&&!brake&&!sidewalk)p.boost=.42+p.charge*.44
+   if(p.charge>.54&&powered&&!steer)p.boost=.42+p.charge*.44
    p.charge=0
   }
-  p.boost=brake||sidewalk?0:Math.max(0,p.boost-dt)
+  p.boost=powered?Math.max(0,p.boost-dt):0
   const max=p.boost?61:51
   const accel=brake?-39:p.boost?30:p.drift?-6:gas?23-.31*p.v:-17
   p.v=clamp(p.v+dt*(accel-(sidewalk?17:0)),0,Math.max(max,p.v-19*dt))

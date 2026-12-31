@@ -108,7 +108,7 @@ function results(){
 }
 function info(exit=false){
  release();if(race&&!room){paused=true;sound.stop()}
- modal.innerHTML=circle('close','close','Stäng','close')+(exit?`<h2>Lämna loppet?</h2><p>${room?'De andra förarna kan fortsätta tävla.':'Din tid i det här loppet försvinner.'}</p><div class="row">${btn('leave','Lämna','exit')}${btn('close','Fortsätt')}</div>`:`<h2>Så spelar du</h2><p>Välj namn och folkdräkt. Skapa ett lopp och dela koden med upp till tre vänner, eller kör solo mot tre datorförare.</p><p><b>Styr</b> med pilarna. Släpp gasen före skarpa kurvor. Du kan preja andra förare, köra av vägen och krocka med hus.</p><p><b>Drifta</b> genom att hålla in drift medan du svänger i fart. På mobilen kan du dra tummen från Gas till Drift. Släpp när mätaren är gul för en boost!</p><p><b>Blåljus?</b> Håll undan tills polisen ger upp. Om den hinner ikapp och nuddar dig tappar du fart.</p><p><b>På dator</b> använder du piltangenterna eller WASD och mellanslag för drift.</p><p>Först över mål efter tre varv vinner dalahästen.</p>${primary('close','Jag fattar!','wheel')}`)
+ modal.innerHTML=circle('close','close','Stäng','close')+(exit?`<h2>Lämna loppet?</h2><p>${room?'De andra förarna kan fortsätta tävla.':'Din tid i det här loppet försvinner.'}</p><div class="row">${btn('leave','Lämna','exit')}${btn('close','Fortsätt')}</div>`:`<h2>Så spelar du</h2><p>Välj namn och folkdräkt. Skapa ett lopp och dela koden med upp till tre vänner, eller kör solo mot tre datorförare.</p><p><b>Styr</b> med pilarna. Släpp gasen före skarpa kurvor. Du kan preja andra förare, köra av vägen och krocka med hus.</p><p><b>Drifta</b> genom att hålla in Gas och styra in i kurvan i fart. När mätaren är gul släpper du styrningen men fortsätter gasa för att få en boost.</p><p><b>Blåljus?</b> Håll undan tills polisen ger upp. Om den hinner ikapp och nuddar dig tappar du fart.</p><p><b>På dator</b> använder du piltangenterna eller WASD.</p><p>Först över mål efter tre varv vinner dalahästen.</p>${primary('close','Jag fattar!','wheel')}`)
  modal.showModal()
 }
 modal.oncancel=e=>{e.preventDefault();if(screen!=='results')handle('close')}
@@ -237,7 +237,7 @@ async function handle(a){
  }
 }
 document.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(el)handle(el.dataset.a)})
-const keys={ArrowUp:1,KeyW:1,ArrowDown:2,KeyS:2,ArrowLeft:4,KeyA:4,ArrowRight:8,KeyD:8,Space:16}
+const keys={ArrowUp:1,KeyW:1,ArrowDown:2,KeyS:2,ArrowLeft:4,KeyA:4,ArrowRight:8,KeyD:8}
 const controls=inputs(),touchPads=new Map(),input=controls.read
 function changed(){
  for(const button of hud.querySelectorAll('[data-key]'))button.classList.toggle('on',controls.has(+button.dataset.key))
@@ -293,8 +293,8 @@ function begin(r){
  modal.close();document.body.classList.add('play');hud.hidden=false;nav()
  hud.innerHTML=`<div id="stats"></div><div id="clock"></div><div id="district"></div><div id="warning" hidden></div><div id="mirror" hidden><span id="chase"></span></div><div id="limit" hidden></div><div id="map">${map(track,true)}</div><div id="count"></div><div id="speed"><b id="kmh"></b> km/h</div><div id="boost" hidden></div>
  ${r.players.map((p,i)=>`<div id="tag${i}" hidden class="tag">${esc(p.name)}</div>`).join('')}
- <div id="controls"><div class="pad"><button aria-label="Vänster" data-key="4">${icon('back')}</button><button aria-label="Höger" data-key="8">${icon('right')}</button></div><div class="pad"><button class="drift" data-key="17">Drift</button><button class="brake" data-key="2">Broms</button><button class="gas" data-key="1">Gas</button></div></div>
- <div id="keys">← → Styr &nbsp; ↑ Gas &nbsp; ↓ Broms &nbsp; ␣ Drift</div>`
+ <div id="controls"><div class="pad"><button aria-label="Vänster" data-key="4">${icon('back')}</button><button aria-label="Höger" data-key="8">${icon('right')}</button></div><div class="pad"><button class="brake" data-key="2">Broms</button><button class="gas" data-key="1">Gas</button></div></div>
+ <div id="keys">← → Styr &nbsp; ↑ Gas &nbsp; ↓ Broms</div>`
  try{world=scene($('world'),r,me)}catch(err){console.error(err);leave();toast('Kunde inte starta 3D-grafik. Aktivera WebGL i webbläsaren.');return}
  lastCount=null;lastFrame=performance.now();simTime=-3.5
  frameId=requestAnimationFrame(frame)
@@ -350,7 +350,7 @@ function frame(now){
  if(count!==lastCount){$('count').textContent=count;if(count)sound.beep(count==='Kör!');lastCount=count}
  const boost=$('boost');boost.hidden=!p.drift&&!p.boost
  if(!boost.hidden){
- boost.textContent=p.boost?'Boost!':p.charge>.54?'Släpp för boost':'Drift '+Math.round(p.charge/.54*100)+' %'
+ boost.textContent=p.boost?'Boost!':p.charge>.54?'Släpp styrningen!':'Drift '+Math.round(p.charge/.54*100)+' %'
  boost.style.color=p.charge>.54||p.boost?'#ffda25':'#82e7ff'
  }
  sound.drive(p,unit?Math.max(0,1-gap/85):0)
