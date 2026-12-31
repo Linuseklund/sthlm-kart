@@ -5,7 +5,22 @@ import {scene} from './scene.js'
 import {sound} from './sound.js'
 const $=id=>document.getElementById(id)
 const panel=$('panel'),tools=$('tools'),modal=$('modal'),hud=$('hud')
+let installEvent
+const installed=()=>window.matchMedia?.('(display-mode: standalone)').matches||window.navigator?.standalone
+window.addEventListener?.('beforeinstallprompt',event=>{
+ event.preventDefault()
+ installEvent=event
+})
+window.addEventListener?.('appinstalled',()=>{
+ installEvent=null
+ document.querySelector('[data-a="install"]')?.remove()
+ toast('STHLM Kart har installerats!')
+})
+if(window.isSecureContext&&'serviceWorker' in navigator){
+ navigator.serviceWorker.register('/sw.js').catch(e=>console.warn('Offlineversionen kunde inte sparas.',e))
+}
 const paths={
+ install:'M12 2v12m-5-5 5 5 5-5M4 15v5h16v-5',
  sound:'M11 4 5 9H2v6h3l6 5z M15 8q4 4 0 8 M18 4q8 8 0 16',
  mute:'M11 4 5 9H2v6h3l6 5z M16 9l6 6m0-6-6 6',
  help:'M7 8a5 5 0 1 1 8 4q-3 1-3 4 M12 20v.2',
@@ -48,7 +63,8 @@ function home(){
  panel.innerHTML=`<label for="name">Förarnamn</label><div class="field">${icon('person')}<input maxlength="14" id="name" autocomplete="off" placeholder="Skriv ditt namn" value="${esc(name)}"><button data-a="dice" aria-label="Slumpa namn" title="Slumpa namn">${icon('dice')}</button></div>
  <div class="label">Folkdräkt<strong id="region">${clothes[look]}</strong></div>
  <div class="avatars">${clothes.map((_,i)=>avatar(i,true)).join('')}</div>
- ${invite?primary('join','Rum '+invite,'users'):primary('host','Skapa lopp')}<div class="row">${invite?btn('host','Skapa lopp','flag'):btn('join','Gå med','users')}${btn('solo','Kör solo','wheel')}</div>`
+ ${invite?primary('join','Rum '+invite,'users'):primary('host','Skapa lopp')}<div class="row">${invite?btn('host','Skapa lopp','flag'):btn('join','Gå med','users')}${btn('solo','Kör solo','wheel')}</div>
+ ${installed()?'':btn('install','Lägg på hemskärmen','install','install')}`
  $('name').oninput=e=>name=e.target.value
  $('name').onkeydown=e=>{if(e.key==='Enter')e.target.blur()}
 }
@@ -162,6 +178,21 @@ async function handle(a){
  sound.unlock()
  if(waiting&&a!=='sound'&&a!=='cancelResume')return
  if(a==='cancelResume'){leave();return}
+ if(a==='install'){
+  if(installEvent){
+   const event=installEvent;installEvent=null
+   await event.prompt()
+   return
+  }
+  modal.innerHTML=circle('close','close','Stäng','close')+
+   '<img src="/kart-180.png" class="appicon" alt="Röd dalahäst"><h2>STHLM Kart</h2>'+
+   '<p><b>iPhone och iPad</b><br>Öppna spelet i Safari. Tryck på Dela, välj Lägg till på hemskärmen och bekräfta med Lägg till.</p>'+
+   '<p><b>Android</b><br>Öppna i Chrome. Tryck på ⋮ och välj Lägg till på startskärmen eller Installera app.</p>'+
+   '<p class="small">Öppna spelet från ikonen en gång med internet så att sololäget kan sparas för spel offline.</p>'+
+   '<div class="row">'+btn('close','Stäng')+'</div>'
+  modal.showModal()
+  return
+ }
  if(a==='sound'){sound.toggle();nav();return}
  sound.tap()
  if(a.startsWith('look')){
@@ -174,6 +205,7 @@ async function handle(a){
  else if(a==='exit')info(true)
  else if(a==='leave'||a==='home')leave()
  else if(a==='solo'||a==='host'||a==='join'){
+ if(a!=='solo'&&window.navigator?.onLine===false){toast('Du är offline. Välj Kör solo eller anslut till internet.');return}
  save();mode=a;track=0
  if(a==='join'&&invite)net('join',{name,look,code:invite});else if(a==='join')join();else choose()
  }else if(a==='go'){
@@ -288,7 +320,7 @@ function frame(now){
 }
 let saved
 try{saved=JSON.parse(sessionStorage.getItem('kart-room'))}catch{}
-if(saved?.code&&saved.key&&(!invite||invite===saved.code)){
+if(window.navigator?.onLine!==false&&saved?.code&&saved.key&&(!invite||invite===saved.code)){
  room={code:saved.code};key=saved.key;mode='host';screen='resume'
  panel.innerHTML='<h2>Ansluter igen …</h2><div class="row">'+btn('cancelResume','Till menyn','back')+'</div>'
  net('sync')

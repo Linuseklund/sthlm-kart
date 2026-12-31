@@ -26,3 +26,11 @@ Installera Node.js 24. Kör `npm ci` och `npm run dev` i projektmappen. Öppna d
 ## Teknik och test
 
 `npm test` testar fysik, målgång, rum, styrning, omspel och solo med simulerade klienter. `npm run build` bygger Worker-modulen med inbäddade resurser i dist/server. D1-bindningen DB använder migreringen i drizzle/. Servern räknar på gemensamma positioner och tider, och varje klient uppskattar rörelser mellan uppdateringar. Fysiken räknas i steg om 1/60 s. Inaktiva rum förfaller efter en timme och rensas när nya rum skapas. Förarnamn och vald dräkt sparas på enheten. Spelarens rumsnyckel lagras separat i flikens sessionStorage för återanslutning efter omladdning. Spelare utan kontakt i 30 sekunder kan förlora sin plats.
+
+## Mobilikon och offlinekörning
+
+Öppna sidan i Safari på iPhone eller Chrome på Android och välj **Lägg på hemskärmen** i spelet. Bekräfta i mobilens meny. Starta sedan från ikonen med internet första gången. Service workern sparar spelets filer för solokörning och lämnar nätverksanrop till /api utanför cachen. Flerspelarläget kräver anslutning.
+
+## Publicering
+
+`npm run build` bygger också webbversionen i `dist/web`. Vercel använder `vercel.json` och skickar /api till samma publicerade Sites-server som originalspelet. Håll Sites-servern publicerad för att behålla flerspelarläget. Vid ändringar av serverlogik eller banor behöver servern och webbversionen uppdateras tillsammans.

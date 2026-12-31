@@ -163,3 +163,16 @@ button{font-size:16px;min-height:36px;border-radius:10px}.primary{min-height:43p
  dialog.panel .row,dialog.panel .list,dialog.panel .primary,dialog.panel .small{margin:2px 0}
  dialog.panel .win svg{width:100px}
 }
+.install{width:100%;margin:16px 0 -7px;min-height:34px;background:none;border:0;box-shadow:none;color:#d0e3ff;font-size:16px}
+.install .icon{width:18px;height:18px}
+.appicon{width:76px;height:76px;border-radius:17px;margin-bottom:8px;display:block}
+@media(max-height:465px) and (orientation:landscape){
+ #stack:has(.install) #logo{width:120px}
+ .install{margin:8px 0 -4px;min-height:27px;font-size:14px}
+}
+@media(max-height:395px) and (orientation:landscape){
+ #stack:has(.install) #logo{display:none}
+}
+@media(max-height:850px) and (orientation:portrait){
+ #stack:has(.install){gap:10vh}
+}

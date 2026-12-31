@@ -1,0 +1,13 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist/web",
+  "rewrites": [
+    { "source": "/api", "destination": "https://sthlm-kart-race.eklund-linus.chatgpt.site/api" }
+  ],
+  "headers": [
+    { "source": "/sw.js", "headers": [{"key":"Cache-Control","value":"no-cache"}] },
+    { "source": "/manifest.webmanifest", "headers": [{"key":"Content-Type","value":"application/manifest+json"}] }
+  ]
+}
