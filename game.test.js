@@ -10,7 +10,7 @@ function server(){
  return res.json()
  }
 }
-test('All four tracks support three complete laps with computer drivers',()=>{
+test('All tracks support three complete laps with computer drivers',()=>{
  for(let track=0;track<roads.length;track++){
  const r={t:-3,track,players:[0,1,2,3].map(i=>driver('bot',i,i,true))}
  advance(r,140)
@@ -41,9 +41,9 @@ test('Four concurrent clients, authorization, countdown, full race and rematch',
  const others=await Promise.all([1,2,3].map(look=>call('join',{code,name:'P'+look,look})))
  const users=[host,...others].map(r=>({code,key:r.key,round:1,input:1}))
  assert.ok((await call('join',{code,name:'Extra',look:2})).error)
- assert.ok((await call('start',users[1])).error)
+ assert.ok((await call('start',{...users[1],round:0})).error)
  assert.ok((await call('sync',{code,key:'x'})).error)
- const start=await call('start',users[0])
+ const start=await call('start',{...users[0],round:0})
  assert.equal(start.t,-4);assert.equal(start.players.length,4)
  assert.ok(!JSON.stringify(start).includes(host.key))
  now+=3000
@@ -63,4 +63,103 @@ test('Four concurrent clients, authorization, countdown, full race and rematch',
  assert.equal(next.stage,'lobby');assert.equal(next.track,2)
  await call('leave',users[0])
  const remaining=await call('sync',users[1]);assert.equal(remaining.players.length,3);assert.equal(remaining.host,0)
+})
+import {tick,deadline} from './src/physics.js'
+import {route,inputs} from './src/session.js'
+import {district,districts} from './src/stockholm.js'
+test('A shunt over the line cannot backdate the result',()=>{
+ const line=laps*roads[0].len
+ const front=driver('Ada',0,0),rear=driver('Svea',1,1)
+ front.s=line-.1;rear.s=line-2.2;front.x=rear.x=0
+ const r={t:60,track:0,players:[front,rear]}
+ advance(r,60+2*tick)
+ assert.equal(front.s,line)
+ assert.equal(front.time,60+tick)
+ assert.equal(rear.time,0)
+})
+test('Finishing time does not vary with display or sync interval',()=>{
+ function run(hz){
+  const p=driver('Ada',0,0),r={track:0,t:-3,players:[p]}
+  p.input=1
+  for(let n=1;n<150*hz&&!p.time;n++)advance(r,n/hz-3)
+  assert.ok(p.time>0)
+  return p.time
+ }
+ const baseline=run(60)
+ for(const hz of [6,25,90,120,144])assert.equal(run(hz),baseline)
+})
+test('Solo grid of one human and three rivals reaches the finish on every track',()=>{
+ assert.equal(roads.length,6)
+ const seen=new Set()
+ for(const [track,road] of roads.entries()){
+  const players=[0,1,2,3].map(i=>driver('Spelare '+i,i,i,i>0))
+  players.forEach(p=>p.s=p.i<2?-7:-3)
+  const human=players[0],r={track,t:-3.5,players}
+  assert.equal(players.filter(p=>p.bot).length,3)
+  for(const [s,n] of districts[track]){
+   assert.ok(s<road.len)
+   assert.equal(district(track,s),n);seen.add(n)
+  }
+  human.input=1
+  advance(r,200)
+  assert.ok(human.time>0&&human.time<=deadline(r),road.name)
+  assert.ok(players.every(p=>p.time>0),road.name)
+ }
+ for(const s of ['Stureplan','Odenplan','Humlegården','Medborgarplatsen','Slussen','Centralbron','Västerbron'])assert.ok(seen.has(s))
+})
+test('An idle results poll leaves the new track selected and a missed lobby rebuilds the scene',()=>{
+ const done={stage:'done',round:1,me:0,host:0,players:[{},{}]}
+ assert.equal(route('tracks',done,done,null),'choose')
+ const race={...done,round:3,stage:'race'}
+ assert.equal(route('results',done,race,done),'restart')
+ assert.equal(route('race',race,race,race),'update')
+ assert.equal(route('race',race,{...race,players:[{}, {}, {}]},race),'restart')
+ assert.equal(route('race',race,{...race,stage:'lobby'},race),'lobby')
+})
+test('Two thumbs, slide between buttons, preserve edges while a sync is in flight',()=>{
+ const c=inputs()
+ c.set(12,1);c.set(19,4)
+ const sent=c.packet()
+ c.set(12,17);c.set(19,8)
+ assert.equal(c.read(),25)
+ c.ack(sent.serial)
+ assert.deepEqual(c.packet().changes.map(a=>a[1]),[21,25])
+ c.set(12,0);assert.equal(c.read(),8)
+ c.release();assert.equal(c.read(),0)
+})
+test('Short taps, reloading with a key, idle disconnection, host handover and old round isolation',async t=>{
+ let now=100000
+ t.mock.method(Date,'now',()=>now)
+ const call=server(),a=await call('create',{name:'Ada',track:5,look:1})
+ const code=a.code
+ const b=await call('join',{name:'Bo',look:2,code})
+ const c=await call('join',{name:'Cecilia',look:3,code})
+ const active={code,key:b.key,round:1,input:1}
+ await call('start',{code,key:a.key,round:0})
+ for(let i=0;i<6;i++){now+=1000;await call('sync',active)}
+ const before=await call('sync',{...active,changes:[[0,9],[135,1]]})
+ now+=100
+ const after=await call('sync',active)
+ assert.ok(after.players[1].x>before.players[1].x)
+ assert.equal(after.players[1].input,9)
+ now+=100
+ const reloaded=await call('sync',{code,key:b.key})
+ assert.equal(reloaded.me,1)
+ assert.equal(reloaded.players[1].input,1)
+ assert.equal(reloaded.key,undefined)
+ assert.equal(reloaded.players[2].token,undefined)
+ assert.equal((await call('sync',{...active,round:0,input:2})).players[1].input,1)
+ for(let i=0;i<25;i++){now+=1000;await call('sync',active)}
+ const alive=await call('sync',active)
+ assert.equal(alive.host,1)
+ assert.equal(alive.players[0].left,true)
+ assert.equal(alive.players[2].left,true)
+ assert.equal(ranking(alive.players)[0].i,1)
+ assert.ok((await call('sync',{code,key:c.key})).error)
+})
+test('Invalid room codes, oversized requests and unknown tracks are rejected',async()=>{
+ const call=server()
+ for(const code of [[],['ABCDE'],12345,'ABC','AAAAO',null])assert.ok((await call('join',{name:'A',look:1,code})).error)
+ assert.ok((await call('create',{name:'N',track:6,look:1})).error)
+ assert.ok((await call('create',{name:'N',look:2,track:0,tooLong:'x'.repeat(800)})).error)
 })

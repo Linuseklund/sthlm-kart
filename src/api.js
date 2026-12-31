@@ -1,5 +1,25 @@
-import {driver,roads,advance} from './physics.js'
-const validName = s=>typeof s==='string'&&s.trim().length>0&&s.length<=14
+import {driver,roads,advance,deadline,clamp,tick} from './physics.js'
+const validName = s=>typeof s==='string'&&s.trim().length>0&&s.length<=14&&!/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/.test(s)
+const validCode=s=>typeof s==='string'&&/^[A-HJ-NP-Z2-9]{5}$/.test(s)
+// Short taps that begin and end between two requests still reach the simulation.
+// Commands only affect future ticks and can never rewind another player's car.
+function controls(r,p,q){
+ const changes=q.changes
+ const current=Number.isInteger(q.input)?q.input&31:0
+ if(!Array.isArray(changes)||changes.length<2||changes.length>8||
+    changes.some(a=>!Array.isArray(a)||a.length!==2||!a.every(Number.isInteger))||
+    (changes.at(-1)[1]&31)!==current){
+  if(current!==(p.queued?.at(-1)?.[1]??p.input)){p.input=current;p.queued=[]}
+  return
+ }
+ p.input=changes[0][1]&31
+ p.queued=[]
+ let prev=0
+ for(const [ms,bit] of changes.slice(1)){
+  prev=clamp(ms/1000,prev+tick,.25)
+  p.queued.push([r.t+prev,bit&31])
+ }
+}
 const json=(data,status=200)=>Response.json(data,{status,headers:{'cache-control':'no-store'}})
 const fail=(msg,status=400)=>json({error:msg},status)
 const expiry=3600000
@@ -11,8 +31,17 @@ function view(r,i,now,login=false){
 }
 export async function api(req,db){
  if(req.method!=='POST'||!req.headers.get('content-type')?.startsWith('application/json'))return fail('Ogiltigt anrop.')
- const body=await req.text()
- if(body.length>800)return fail('För långt anrop.')
+ if(!req.body||Number(req.headers.get('content-length'))>800)return fail('För långt anrop.')
+ const reader=req.body.getReader(),decoder=new TextDecoder()
+ let body='',size=0
+ while(true){
+  const {done,value}=await reader.read()
+  if(done)break
+  size+=value.length
+  if(size>800){await reader.cancel();return fail('För långt anrop.')}
+  body+=decoder.decode(value,{stream:true})
+ }
+ body+=decoder.decode()
  let q
  try{q=JSON.parse(body)}catch{return fail('Ogiltig data.')}
  const kind=q?.kind
@@ -32,17 +61,17 @@ export async function api(req,db){
   }
   return fail('Försök skapa rummet igen.',503)
  }
- if(!/^[A-Z2-9]{5}$/.test(q.code))return fail('Rumskoden ska ha fem tecken.')
+ if(!validCode(q.code))return fail('Rumskoden ska ha fem tecken.')
  for(let attempt=0;attempt<7;attempt++){
   const row=await db.prepare('SELECT * FROM rooms WHERE code=?').bind(q.code).first()
   const now=Date.now()
   if(!row||row.stamp<now-expiry)return fail('Rummet finns inte längre.',404)
   const r=JSON.parse(row.state),ps=r.players
+  const prevHost=ps[r.host]?.token
   if(r.stage==='lobby'){
-   const host=ps[r.host]?.token
    r.players=ps.filter(p=>now-p.last<30000)
    r.players.forEach((p,i)=>p.i=i)
-   r.host=Math.max(0,r.players.findIndex(p=>p.token===host))
+   r.host=Math.max(0,r.players.findIndex(p=>p.token===prevHost))
    if(!r.players.length)return fail('Rummet har stängts.',404)
   }
   if(login){
@@ -55,12 +84,15 @@ export async function api(req,db){
   const p=r.players[i]
   if(r.stage==='race'){
    const t=(now-r.start)/1000
-   for(const a of ps)if(now-a.last>2000)a.input=0
+   for(const a of ps){
+    if(now-a.last>2000){a.input=0;a.queued=[]}
+    if(!a.time&&now-a.last>=30000)a.left=true
+   }
+   if(p.left)return fail('Anslutningen var borta i över 30 sekunder.',403)
    advance(r,Math.min(t,r.t+2))
-   if(t-r.t>2)r.t=t
-   const first=Math.min(...ps.filter(a=>a.time).map(a=>a.time))
-   if(ps.every(a=>a.left||a.time)||t>first+45||t>360)r.stage='done'
-   if(r.stage==='race'&&q.round===r.round)p.input=(q.input|0)&31
+   if(t-r.t>2)r.t=Math.min(t,deadline(r))
+   if(ps.every(a=>a.left||a.time)||t>=deadline(r))r.stage='done'
+   if(r.stage==='race'&&q.round===r.round&&!p.time&&kind==='sync')controls(r,p,q)
   }
   p.last=now
   if(kind==='leave'){
@@ -68,19 +100,29 @@ export async function api(req,db){
    if(r.stage==='lobby'){
     r.players.splice(i,1)
     r.players.forEach((a,j)=>a.i=j)
-    r.host=0
+    r.host=Math.max(0,r.players.findIndex(a=>a.token===prevHost))
    }else if(i===r.host)r.host=r.players.findIndex(a=>!a.left)
   }
+  if(r.stage==='race'&&r.players.every(a=>a.left||a.time))r.stage='done'
   if(!r.players[r.host]||now-r.players[r.host].last>20000)r.host=r.players.findIndex(a=>!a.left&&now-a.last<20000)
   if(kind==='again'||kind==='start'){
+   if(q.round!==undefined&&q.round!==r.round)return fail('Rummet har uppdaterats. Försök igen.')
    if(i!==r.host)return fail('Bara värden kan starta.')
    if(kind==='again'&&r.stage!=='done')return fail('Loppet pågår.')
    if(kind==='start'&&r.stage!=='lobby')return fail('Loppet har redan startat.')
    if(kind==='start'&&r.players.length<2)return fail('Vänta på en medspelare.')
-   if(kind==='again'&&Number.isInteger(q.track)&&roads[q.track])r.track=q.track
+   if(kind==='again'){
+    if(!Number.isInteger(q.track)||!roads[q.track])return fail('Välj bana.')
+    r.track=q.track
+   }
    const players=r.players.filter(a=>!a.left&&now-a.last<30000).map((a,j)=>({...driver(a.name,a.look,j),last:a.last,token:a.token}))
    const me=players.findIndex(a=>a.token===p.token)
    Object.assign(r,{stage:kind==='again'?'lobby':'race',players,host:me,t:-4,start:now+4000,round:r.round+1})
+  }
+  // Spectators and lobby members only need an occasional heartbeat.
+  if(kind==='sync'&&r.stage!=='race'&&now-row.stamp<5000){
+   const before=JSON.parse(row.state)
+   if(before.stage===r.stage&&before.host===r.host&&before.players.length===r.players.length&&now-before.players[i].last<4500)return view(r,i,now)
   }
   const result=await db.prepare('UPDATE rooms SET state=?,stamp=?,rev=rev+1 WHERE code=? AND rev=?').bind(JSON.stringify(r),now,q.code,row.rev).run()
   if(result.meta.changes)return kind==='leave'?json({ok:true}):view(r,r.players.findIndex(a=>a.token===p.token),now,login)

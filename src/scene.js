@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {stockholm,reserved} from './stockholm.js'
 import {point,roads,angleDiff,colors} from './physics.js'
 let renderer,previous
 const PI=Math.PI,TAU=2*PI
@@ -6,20 +7,22 @@ const v=(x,y,z)=>new T.Vector3(x,y,z)
 const white=0xfff8dd,black=0x182137,red=0xe62927,yellow=0xffc526,blue=0x056ecc
 const shapes={box:new T.BoxGeometry(),ball:new T.DodecahedronGeometry(.5),round:new T.SphereGeometry(.5,12,8),tube:new T.CylinderGeometry(.5,.5,1,12),cone:new T.CylinderGeometry(.03,.5,1,8),roof:new T.CylinderGeometry(.32,.54,1,4,1,false,Math.PI/4),cap:new T.CylinderGeometry(.5,.27,1,24)}
 const matte=new T.MeshLambertMaterial({flatShading:true})
-function batch(parent,cast=true){
+function batch(parent,cast=true,split=false){
  const groups={},temp=new T.Object3D(),frame=new T.Matrix4(),euler=new T.Euler(),quat=new T.Quaternion()
  function origin(x=0,y=0,z=0,ry=0,rx=0){
  frame.compose(v(x,y,z),quat.setFromEuler(euler.set(rx,ry,0,'YXZ')),v(1,1,1))
  }
  function shape(key,c,x,y,z,w,h,d,ry=0,rx=0,rz=0){
  temp.position.set(x,y,z);temp.scale.set(w,h,d);temp.rotation.set(rx,ry,rz,'YXZ');temp.updateMatrix()
- ;(groups[key]??=[]).push([temp.matrix.clone().premultiply(frame),new T.Color(c)])
+ const m=temp.matrix.clone().premultiply(frame)
+ const tile=split&&key==='box'&&Math.max(w,h,d)<60?':'+Math.floor(m.elements[12]/50)+':'+Math.floor(m.elements[14]/50):''
+ ;(groups[key+tile]??=[]).push([m,new T.Color(c)])
  }
  function add(){
  for(const [key,items] of Object.entries(groups)){
- const mesh=new T.InstancedMesh(shapes[key],matte,items.length)
+ const mesh=new T.InstancedMesh(shapes[key.split(':')[0]],matte,items.length)
  items.forEach(([m,c],i)=>{mesh.setMatrixAt(i,m);mesh.setColorAt(i,c)})
- mesh.castShadow=cast;mesh.receiveShadow=true;parent.add(mesh)
+ mesh.castShadow=cast;mesh.receiveShadow=cast||!split;parent.add(mesh)
  }
  }
  return {origin,add,box:shape.bind(null,'box'),ball:shape.bind(null,'ball'),cyl:shape.bind(null,'tube'),round:shape.bind(null,'round'),cone:shape.bind(null,'cone'),cap:shape.bind(null,'cap'),roof:shape.bind(null,'roof')}
@@ -146,7 +149,7 @@ function ribbon(parent,r){
  const a=r.samples[i],b=r.samples[(i+1)%r.len]
  strip(a,b,-7.6,7.6,0x646677)
  for(const s of [-1,1]){
- strip(a,b,7.5*s,16*s,0xbbb2a4,-.02)
+ strip(a,b,7.5*s,(r===roads[5]&&(i<223||i>477&&i<811)?8.8:16)*s,0xbbb2a4,-.02)
  strip(a,b,6.83*s,7.65*s,i%6<3?red:white,.018)
  strip(a,b,6.48*s,6.62*s,white,.019)
  if(i%10<4)strip(a,b,3.2*s,3.32*s,0xd7d1bd,.02)
@@ -164,12 +167,17 @@ function city(parent,r,k){
  let seed=127+k
  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
  const pick=a=>a[Math.floor(rand()*a.length)]
- const {box,cyl,cone,roof,cap,ball,round,origin,add}=batch(parent)
+ const {box,cyl,cone,roof,cap,ball,round,origin,add}=batch(parent,true,true)
  const iron=0x21334a,copper=0x367a71,cream=0xffebc3
- const palette=[[0xffdda2,0xf5c789,0xd99570,0xffdfa8,0xf2e5b7],[0xf5bb50,0xe98954,0xffd477,0xd95634,0xeeb671],[0xd68566,0xe3aa54,0xffbc8c,0xdc6746,0xffdf8d],[0xffe6c6,0xe2c688,0xe5bb8f,0xffd580]][k]
+ const palette=[[0xffdda2,0xf5c789,0xd99570,0xffdfa8,0xf2e5b7],[0xf5bb50,0xe98954,0xffd477,0xd95634,0xeeb671],[0xd68566,0xe3aa54,0xffbc8c,0xdc6746,0xffdf8d],[0xffe6c6,0xe2c688,0xe5bb8f,0xffd580],[0xe2a687,0xffddaa,0xe8c08f,0xdd8851,0xc3cfb2],[0xe2a266,0xe1cfb9,0xa95d46,0xffcf9a]][k]
  function place(s,x=0,angle=0,slope=false){
- const p=point(r,s,x);origin(p.x,p.y,p.z,-p.h+angle,slope?p.slope:0);return p
+ const p=point(r,s,x);localFrame={...p,yaw:-p.h+angle};origin(p.x,p.y,p.z,-p.h+angle,slope?p.slope:0);return p
  }
+ function localSign(str,w,h,x,y,z,bg){
+ const m=localFrame
+ sign(parent,str,w,h,v(x,y,z).applyAxisAngle(v(0,1,0),m.yaw).add(v(m.x,m.y,m.z)),m.yaw,bg)
+ }
+ let localFrame
  function tree(){
  cyl(0x775140,0,2,0,.64,5,.64)
  const g=pick([0x608e28,0x78a92f,0x4c9f49,0x87b531])
@@ -225,9 +233,12 @@ function city(parent,r,k){
  for(let i=0;i<r.len;i+=14){
  const sea=s<0&&(k===1||k===3)&&(i<r.len*(k===1?.37:.55)||i>r.len-75)
  const plaza=!k&&(i<38||i>r.len-49)
+ if(reserved(k,i,s))continue
  if(sea){
+ if(k===3&&i>=110&&i<=172)continue
+ if(i%42===0){
  place(i,-36);box(white,0,-2.18,0,5,2,13);box(0x296aaa,0,-2.8,0,5.1,.69,13.2)
- cyl(white,0,4,0,.17,11,.17);cone(white,0,3.9,0,4.4,10,2.5)
+ cyl(white,0,4,0,.17,11,.17);cone(white,0,3.9,0,4.4,10,2.5)}
  }else if(plaza){
  place(i,31*s,-s*PI/2);house(18,19,i===14)
  }else{
@@ -236,7 +247,7 @@ function city(parent,r,k){
  if(clearance&&!(k===2&&i%56===0))house(13+rand()*2,14+Math.floor(rand()*3)*3.4,i%84===0)
  else {place(i,12*s);tree()}
  }
- if(i%28===0&&!plaza){place(i,10.8*s);tree()}
+ if(i%28===0&&!plaza&&!sea){place(i,10.8*s);tree()}
  else if(!plaza){
  place(i,9*s);cyl(iron,0,2.65,0,.145,5.3,.145);cyl(iron,0,.46,0,.42,1,.42)
  ball(0xffefb5,0,5.45,0,.94,1.25,.94);cone(iron,0,6.15,0,1.08,.67,1.08)
@@ -245,7 +256,8 @@ function city(parent,r,k){
  }
  for(let i=0;i<r.len;i+=3){
  const p=place(i+1.5,7.77*s,0,true)
- box(i%6?white:red,0,.38,0,.51,.85,3.17*(1-p.turn*7.77*s))
+ if(k===5&&(i<223||i>477&&i<811))box(copper,0,.49,0,.32,.5,3.2*(1-p.turn*7.77*s))
+ else box(i%6?white:red,0,.38,0,.51,.85,3.17*(1-p.turn*7.77*s))
  if(i%9===0&&Math.abs(p.turn)>.016&&p.turn*s<0){
  box(black,0,1.56,0,1.84,1.52,.25)
  for(const d of [-1,1])box(yellow,0,1.56+d*.24,.15,.93,.27,.14,0,0,s*d*.61)
@@ -258,6 +270,7 @@ function city(parent,r,k){
  box(0xba674c,0,13,0,21,30,31);roof(iron,0,32,0,30,9,43)
  box(0xac5737,0,21,10,11,43,11);cone(copper,0,55,10,15,30,15);ball(yellow,0,70,10,1,1,1)
  }
+ stockholm(k,{box,ball,cyl,cone,cap,roof,origin,place,sign:localSign,flag,tree,round})
  if(k===0){
  // Svampen on Stureplan, with a flared concrete roof and kiosk.
  place(12,14)
@@ -267,7 +280,7 @@ function city(parent,r,k){
  cyl(0xb7af9d,0,6.25,0,12.49,.17,12.49)
  cyl(iron,0,1.93,0,3.45,2.44,3.45)
  for(let i=0;i<10;i++)cyl(cream,1.77*Math.sin(i*.628),1.98,1.77*Math.cos(i*.628),.11,2.55,.11)
- sign(parent,'STUREPLAN',7.9,1.22,v(13.6,5.94,-5.7),-.48)
+ localSign('STUREPLAN',7.9,1.22,0,5.94,6.32,'#1c4784')
  for(let j=0;j<5;j++){place(j*10-18,-13);tree()}
  }
  place(0)
@@ -279,7 +292,7 @@ function city(parent,r,k){
  }
  box(black,0,7.2,0,16.54,2.26,.78)
  for(let i=0;i<8;i++)for(let j=0;j<4;j++)for(const s of [-1,1])box((i+j)%2?white:black,s*(4.42+i*.49),6.43+j*.51,.406,.5,.51,.04)
- sign(parent,['STUREPLAN','GAMLA STAN','SÖDERMALM','STRANDVÄGEN'][k],8.52,2.07,v(0,7.2+r.samples[0].y,.46))
+ localSign(['STUREPLAN','GAMLA STAN','SÖDERMALM','STRANDVÄGEN','ODENPLAN','CENTRALBRON'][k],8.52,2.07,0,7.2,.46)
  add()
 }
 function sky(parent){
@@ -329,13 +342,17 @@ export function scene(canvas,r,me){
  const particles=Array.from({length:36},()=>{
  const m=new T.Mesh(new T.OctahedronGeometry(.11),new T.MeshBasicMaterial({color:yellow}));root.add(m);m.visible=false;return m
  })
- let index=0,aspect,dim='',distance=0
+ let index=0,aspect,dim='',quality=1,frames=0,slow=0
  const dest=new T.Vector3(),behind=new T.Vector3()
  function draw(players,dt,now){
+ if(dt>0&&dt<.24&&frames++>=15){
+  slow=slow*.94+dt*.06
+  if(slow>.035&&quality>.59){quality*=.83;slow=0;dim=''}
+ }
  const size=innerWidth+'x'+innerHeight
  if(size!==dim){
  dim=size;aspect=innerWidth/innerHeight
- renderer.setPixelRatio(Math.min(1.7,devicePixelRatio,Math.sqrt(1760000/(innerWidth*innerHeight))))
+ renderer.setPixelRatio(quality*Math.min(1.6,devicePixelRatio,Math.sqrt(1370000/(innerWidth*innerHeight))))
  renderer.setSize(innerWidth,innerHeight,false)
  camera.aspect=aspect
  }
@@ -344,17 +361,25 @@ export function scene(canvas,r,me){
  const next=point(road,self.s+8)
  const heading=at.h+angleDiff(next.h,at.h)*.23
  const dist=(aspect<1?9.5:9.1)+self.v*.019
- const cam=point(road,self.s-dist,self.x*.84)
+ // Bound the chase camera to the roadway, even on a tight inside turn.
+ const cam=point(road,self.s-dist,self.x*.74)
+ const idealX=at.x-dist*Math.sin(heading),idealZ=at.z+dist*Math.cos(heading)
+ const blend=Math.min(1,1.1/Math.max(.01,Math.hypot(idealX-cam.x,idealZ-cam.z)))
+ const cx=cam.x+(idealX-cam.x)*blend,cz=cam.z+(idealZ-cam.z)*blend
+ const span=Math.hypot(cx-at.x,cz-at.z)
  const y=Math.max(at.y+4.92-at.slope*4,cam.y+3.45)
- camera.position.set(at.x-dist*Math.sin(heading),y,at.z+dist*Math.cos(heading))
- camera.fov=(aspect<1?72:56)+self.v*.12+(self.boost?5:0)
- camera.lookAt(at.x+9*Math.sin(heading)-self.x*.4,at.y+(aspect<1?.55:-.04)+at.slope*8,at.z-9*Math.cos(heading)-self.x*.4)
+ camera.position.set(cx,y,cz)
+ camera.fov=(aspect<1?72:56)+self.v*.12+(self.boost?5:0)+Math.max(0,8.6-span)*4
+ const ahead=Math.min(4,span*.48)
+ camera.lookAt(at.x+ahead*Math.sin(heading)-self.x*.16,at.y+1.4+at.slope*ahead,at.z-ahead*Math.cos(heading)-self.x*.16)
  camera.rotateZ(-.018*self.steer)
  camera.updateProjectionMatrix();camera.updateMatrixWorld();dome.position.copy(camera.position)
  for(const p of players){
  const {car,flames}=cars[p.i],q=point(road,p.s,p.x)
- car.visible=!p.left&&!p.time && (p.i===me||car.position.distanceTo(camera.position)>5.95)
  car.position.set(q.x,q.y+.057,q.z)
+ const delta=((p.s-self.s+road.len*4.5)%road.len)-road.len*.5
+ const blocksView=delta< -1.35&&delta> -14&&Math.abs(self.x-p.x)<2.1
+ car.visible=!p.left&&!p.time&&(p.i===me||(!blocksView&&car.position.distanceTo(camera.position)>5.95))
  car.rotation.set(q.slope,-q.h-p.steer*(p.drift?.49:.155),-p.steer*.054,'YXZ')
  for(const flame of flames){flame.visible=p.boost>0;flame.scale.y=1+.56*Math.sin(now*.04)}
  if(p.i!==me){

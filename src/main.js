@@ -1,4 +1,6 @@
-import {roads,point,driver,advance,laps,clamp,ranking,clothes,colors} from './physics.js'
+import {district} from './stockholm.js'
+import {route,inputs} from './session.js'
+import {roads,point,driver,advance,laps,clamp,ranking,clothes,colors,mod,deadline,tick} from './physics.js'
 import {scene} from './scene.js'
 import {sound} from './sound.js'
 const $=id=>document.getElementById(id)
@@ -24,7 +26,7 @@ const heading=(t,a='home')=>`<div class="heading">${circle(a,'back','Tillbaka')}
 const primary=(a,t,ic='flag')=>btn(a,t,ic,'primary')
 const time=t=>[Math.floor(t/60),Math.floor(t%60),Math.floor(t*100%100)].map(n=>String(n).padStart(2,'0')).join(':').replace(/:(\d\d)$/,',$1')
 const names=['Alva','Viggo','Elsa','Olle','Siv','Ture','Saga','Malte','Maja','Arvid','Freja','Tage']
-let name='',look=0,track=0,mode,screen='home',room,key,world,race,me=0,request=0,timer,toastTimer,offset=0,simTime=0,renderState=[],lastFrame=0,paused=false,waiting=false,soloStart=0,lastCount
+let name='',look=0,track=0,mode,screen='home',room,key,world,race,me=0,request=0,timer,toastTimer,offset=0,simTime=0,renderState=[],lastFrame=0,paused=false,waiting=false,syncing=false,lastCount,invite=/^#RUM=([A-HJ-NP-Z2-9]{5})$/.exec(location.hash.toUpperCase())?.[1]||''
 try{name=localStorage.kartname||'';look=Number(localStorage.kartlook)||0}catch{}
 function toast(t){
  $('toast').hidden=false;$('toast').textContent=t;clearTimeout(toastTimer)
@@ -33,13 +35,20 @@ function toast(t){
 function nav(){
  tools.innerHTML=circle('sound',sound.enabled?'sound':'mute',sound.enabled?'Stäng av ljud':'Slå på ljud')+(race?circle('exit','exit','Lämna lopp'):circle('help','help','Så spelar du'))
 }
+function saveRoom(data){
+ try{
+ if(data)sessionStorage.setItem('kart-room',JSON.stringify(data))
+ else sessionStorage.removeItem('kart-room')
+ }catch{}
+}
 function home(){
+ saveRoom();syncing=false;panel.removeAttribute('aria-busy');release(false)
  request++;clearTimeout(timer);room=key=race=null;modal.close();screen='home';paused=waiting=false;hud.hidden=true
  document.body.classList.remove('play');sound.stop();nav()
  panel.innerHTML=`<label for="name">Förarnamn</label><div class="field">${icon('person')}<input maxlength="14" id="name" autocomplete="off" placeholder="Skriv ditt namn" value="${esc(name)}"><button data-a="dice" aria-label="Slumpa namn" title="Slumpa namn">${icon('dice')}</button></div>
  <div class="label">Folkdräkt<strong id="region">${clothes[look]}</strong></div>
  <div class="avatars">${clothes.map((_,i)=>avatar(i,true)).join('')}</div>
- ${primary('host','Skapa lopp')}<div class="row">${btn('join','Gå med','users')}${btn('solo','Kör solo','wheel')}</div>`
+ ${invite?primary('join','Rum '+invite,'users'):primary('host','Skapa lopp')}<div class="row">${invite?btn('host','Skapa lopp','flag'):btn('join','Gå med','users')}${btn('solo','Kör solo','wheel')}</div>`
  $('name').oninput=e=>name=e.target.value
  $('name').onkeydown=e=>{if(e.key==='Enter')e.target.blur()}
 }
@@ -60,11 +69,12 @@ function choose(){
 function join(){
  screen='join'
  panel.innerHTML=heading('Gå med')+`<label for="code">Rumskod</label><div class="field">${icon('users')}<input id="code" maxlength="5" autocomplete="off" placeholder="ABCDE" autocapitalize="characters"></div>`+primary('enter','Gå med','users')
- $('code').focus()
+ $('code').value=invite
+ if(!invite)$('code').focus()
  $('code').onkeydown=e=>{if(e.key==='Enter')handle('enter')}
 }
 function people(ps,done=false){
- return '<div class="list">'+ps.map((p,i)=>`<div class="person">${done?(i+1)+'.':''}${avatar(p.look)}<span class="name">${esc(p.name)}${p.i===me?' (du)':''}</span><span class="small">${done?p.time?time(p.time):p.left?'Lämnat':room?.stage==='race'?'Kör …':'Bröt':room.host===p.i?'Värd':clothes[p.look]}</span></div>`).join('')+'</div>'
+ return '<div class="list">'+ps.map((p,i)=>`<div class="person">${done?(i+1)+'.':''}${avatar(p.look)}<span class="name">${esc(p.name)}${p.i===me?' (du)':''}</span><span class="small">${done?p.time?time(p.time):p.left?'Lämnat':room?.stage==='race'?'Kör …':!room&&race.players[me].time?Math.ceil(roads[race.track].len*laps-p.s)+' m kvar':'Bröt':room.host===p.i?'Värd':clothes[p.look]}</span></div>`).join('')+'</div>'
 }
 function lobby(){
  screen='lobby'
@@ -85,39 +95,63 @@ function info(exit=false){
  modal.showModal()
 }
 modal.oncancel=e=>{e.preventDefault();if(screen!=='results')handle('close')}
+function schedule(delay){
+ clearTimeout(timer)
+ timer=setTimeout(()=>net('sync'),delay)
+}
 async function net(kind,extra={}){
- const id=++request,start=performance.now()
+ const id=++request,start=performance.now(),packet=controls.packet()
  clearTimeout(timer)
  const login=kind==='create'||kind==='join'
- if(kind!=='sync')waiting=true
+ syncing=true
+ if(kind!=='sync'){
+  waiting=true
+  panel.setAttribute('aria-busy','true')
+ }
+ let received=false
  try{
- const res=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind,code:room?.code,key,round:room?.round,input:input(),...extra}),signal:AbortSignal.timeout(6000)})
+ const res=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind,code:room?.code,key,round:room?.round,...packet,...extra}),signal:AbortSignal.timeout(6000)})
  const r=await res.json()
  if(id!==request)return
  if(!res.ok){
-  if([403,404].includes(res.status))home()
-  if(res.status!==503)toast(r.error)
+  if([403,404].includes(res.status)&&room)home()
+  if(login&&invite&&kind==='join'){
+   invite='';history.replaceState(null,'',location.pathname);home()
+  }
+  if(res.status!==503||kind!=='sync')toast(r.error)
   return
  }
- const old=room;room=r;me=r.me;track=r.track
- if(login)key=r.key
+ controls.ack(packet.serial);received=true
+ const old=room,action=route(screen,old,r,race)
+ room=r;me=r.me
+ if(login){
+  key=r.key
+  saveRoom({code:r.code,key})
+  if(invite){invite='';history.replaceState(null,'',location.pathname)}
+ }
  const delay=(performance.now()-start)/2
  const clock=r.now+Math.min(260,delay)-performance.now()
- offset=login?clock:offset*.82+clock*.18
- if(screen==='tracks'&&r.stage==='done'&&r.host===me)return
- if(r.stage==='lobby'){
-  if(race){race=null;hud.hidden=true;modal.close();document.body.classList.remove('play');nav()}
+ offset=login||!old?.players?clock:offset*.82+clock*.18
+ if(action==='choose')return
+ track=r.track
+ if(action==='lobby'){
+  if(race){race=null;hud.hidden=true;modal.close();document.body.classList.remove('play');sound.stop();nav()}
   if(screen!=='lobby'||JSON.stringify(old?.players)!==JSON.stringify(r.players)||old.host!==r.host)lobby()
  }else{
-  if(!race)begin(structuredClone(r))
-  else race=structuredClone(r)
+  if(action==='restart'){
+   begin(structuredClone(r))
+   if(!race)return
+  }else race=structuredClone(r)
   if(r.stage==='done'||r.players[me].time){
-   if(screen!=='results'||old.stage!==r.stage||old.host!==r.host||old.players.some((p,i)=>p.time!==r.players[i]?.time||p.left!==r.players[i]?.left))results()
+   if(screen!=='results'||old?.stage!==r.stage||old.host!==r.host||old.players.some((p,i)=>p.time!==r.players[i]?.time||p.left!==r.players[i]?.left))results()
   }
  }
  }catch(e){if(id===request)toast(room?'Ansluter igen …':'Kunde inte nå servern. Försök igen.');console.warn(e)}
  finally{
- if(id===request){waiting=false;if(room)timer=setTimeout(()=>net('sync'),room.stage==='race'?(screen==='results'?450:80):800)}
+ if(id===request){
+  syncing=waiting=false;panel.removeAttribute('aria-busy')
+  if(room)schedule(!received?600:room.stage!=='race'?740:screen==='results'?460:controls.pending()?0:70)
+ }
  }
 }
 function leave(){
@@ -126,7 +160,8 @@ function leave(){
 }
 async function handle(a){
  sound.unlock()
- if(waiting&&a!=='sound')return
+ if(waiting&&a!=='sound'&&a!=='cancelResume')return
+ if(a==='cancelResume'){leave();return}
  if(a==='sound'){sound.toggle();nav();return}
  sound.tap()
  if(a.startsWith('look')){
@@ -140,11 +175,12 @@ async function handle(a){
  else if(a==='leave'||a==='home')leave()
  else if(a==='solo'||a==='host'||a==='join'){
  save();mode=a;track=0
- if(a==='join')join();else choose()
+ if(a==='join'&&invite)net('join',{name,look,code:invite});else if(a==='join')join();else choose()
  }else if(a==='go'){
  if(mode==='solo'){
  me=0
- const ps=[driver(name,look,0),...[1,2,3].map(i=>driver(names[(look+i)%4],(look+i)%4,i,true))]
+ const others=names.filter(n=>n!==name)
+ const ps=[driver(name,look,0),...[1,2,3].map(i=>driver(others[(look+i)%4],(look+i)%4,i,true))]
  ps[0].s=ps[1].s=-7;ps[2].s=ps[3].s=-3
  begin({track,t:-3.5,players:ps})
  }else if(room)net('again',{track})
@@ -152,7 +188,7 @@ async function handle(a){
  }else if(a==='enter')net('join',{name,look,code:$('code').value.trim().toUpperCase()})
  else if(a==='start')net('start')
  else if(a==='share'){
- const text='STHLM Kart · Gå med i rum '+room.code+' på '+location.origin
+ const text='STHLM Kart · Gå med i rum '+room.code+' på '+location.origin+'/#rum='+room.code
  try{if(navigator.share)await navigator.share({text});else{await navigator.clipboard.writeText(text);toast('Länk och rumskod kopierade!')}}catch(e){if(e.name!=='AbortError')toast(text)}
  }else if(a==='rematch'){
  modal.close();race=null;hud.hidden=true;document.body.classList.remove('play');nav();choose()
@@ -160,27 +196,49 @@ async function handle(a){
 }
 document.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(el)handle(el.dataset.a)})
 const keys={ArrowUp:1,KeyW:1,ArrowDown:2,KeyS:2,ArrowLeft:4,KeyA:4,ArrowRight:8,KeyD:8,Space:16}
-const held=new Map()
-function input(){let n=0;for(const bit of held.values())n|=bit;return n}
-function release(){held.clear();document.querySelectorAll('.pad button').forEach(b=>b.classList.remove('on'))}
-window.onblur=release
+const controls=inputs(),touchPads=new Map(),input=controls.read
+function changed(){
+ for(const button of hud.querySelectorAll('[data-key]'))button.classList.toggle('on',controls.has(+button.dataset.key))
+ if(room?.stage==='race'&&screen==='race'&&!syncing)schedule(0)
+}
+function release(notify=true){
+ touchPads.clear()
+ if(notify){if(controls.release())changed()}
+ else controls.reset()
+}
+window.onblur=()=>release()
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden){release();sound.stop()}
+ else if(room&&!syncing)schedule(0)
+})
 window.onkeydown=e=>{
  if(!race||modal.open)return
- if(keys[e.code]){e.preventDefault();held.set(e.code,keys[e.code])}
+ if(keys[e.code]){e.preventDefault();if(controls.set(e.code,keys[e.code]))changed()}
  if(e.key==='Escape')info(true)
 }
-window.onkeyup=e=>held.delete(e.code)
+window.onkeyup=e=>{if(controls.set(e.code,0))changed()}
 hud.onpointerdown=e=>{
  const b=e.target.closest('[data-key]')
- if(b){e.preventDefault();sound.unlock();b.setPointerCapture(e.pointerId);held.set(e.pointerId,+b.dataset.key);b.classList.add('on')}
+ if(b){e.preventDefault();sound.unlock();b.setPointerCapture(e.pointerId)
+ touchPads.set(e.pointerId,b.closest('.pad'))
+ if(controls.set(e.pointerId,+b.dataset.key))changed()}
 }
-hud.onlostpointercapture=hud.onpointerup=hud.onpointercancel=e=>{held.delete(e.pointerId);e.target.closest('button')?.classList.remove('on')}
+hud.onpointermove=e=>{
+ const pad=touchPads.get(e.pointerId)
+ if(!pad)return
+ const b=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-key]')
+ if(controls.set(e.pointerId,b&&pad.contains(b)?+b.dataset.key:0))changed()
+}
+hud.onlostpointercapture=hud.onpointerup=hud.onpointercancel=e=>{
+ touchPads.delete(e.pointerId)
+ if(controls.set(e.pointerId,0))changed()
+}
 hud.oncontextmenu=e=>e.preventDefault()
 let frameId
 function begin(r){
- cancelAnimationFrame(frameId);release();race=r;screen='race';renderState=structuredClone(r.players)
+ cancelAnimationFrame(frameId);release(false);race=r;screen='race';renderState=structuredClone(r.players)
  modal.close();document.body.classList.add('play');hud.hidden=false;nav()
- hud.innerHTML=`<div id="stats"></div><div id="clock"></div><div id="map">${map(track,true)}</div><div id="count"></div><div id="speed"></div><div id="boost" hidden></div>
+ hud.innerHTML=`<div id="stats"></div><div id="clock"></div><div id="district"></div><div id="limit" hidden></div><div id="map">${map(track,true)}</div><div id="count"></div><div id="speed"><b id="kmh"></b> km/h</div><div id="boost" hidden></div>
  ${r.players.map((p,i)=>`<div id="tag${i}" hidden class="tag">${esc(p.name)}</div>`).join('')}
  <div id="controls"><div class="pad"><button aria-label="Vänster" data-key="4">${icon('back')}</button><button aria-label="Höger" data-key="8">${icon('right')}</button></div><div class="pad"><button class="drift" data-key="17">Drift</button><button class="brake" data-key="2">Broms</button><button class="gas" data-key="1">Gas</button></div></div>
  <div id="keys">← → Styr &nbsp; ↑ Gas &nbsp; ↓ Broms &nbsp; ␣ Drift</div>`
@@ -194,7 +252,7 @@ function frame(now){
  const dt=Math.max(0,Math.min(.25,(now-lastFrame)/1000));lastFrame=now
  if(paused)return
  const p=race.players[me],road=roads[track]
- p.input=input()
+ p.input=input();p.queued=[]
  if(room)simTime=Math.min((now+offset-room.start)/1000,room.t+.55)
  else simTime+=dt
  advance(race,simTime)
@@ -206,11 +264,18 @@ function frame(now){
  dot.setAttribute('cx',v.x);dot.setAttribute('cy',v.z);dot.style.display=a.left?'none':''
  })
  world.draw(renderState,dt,now)
- const pos=ranking(race.players).indexOf(p)+1
- const stats=`<div><b>${pos}</b>/${race.players.length}</div><span>VARV ${clamp(1+Math.floor(p.s/road.len),1,laps)}/${laps}</span>`
+ const runners=race.players.filter(a=>!a.left||a.time)
+ const pos=ranking(runners).indexOf(p)+1
+ const place=district(track,mod(p.s,road.len))
+ if($('district').textContent!==place)$('district').textContent=place
+ const remaining=Math.ceil(deadline(race)-race.t)
+ $('limit').hidden=remaining>45||remaining<=0||!!p.time
+ if(!$('limit').hidden)$('limit').textContent=remaining+' s kvar'
+ const stats=`<div><b>${pos}</b>/${runners.length}</div><span>VARV ${clamp(1+Math.floor(p.s/road.len),1,laps)}/${laps}</span>`
  if($('stats').innerHTML!==stats)$('stats').innerHTML=stats
  $('clock').textContent=time(Math.max(0,p.time||race.t))
- $('speed').innerHTML='<b>'+Math.round(p.v*3.6)+'</b> km/h'
+ const speed=String(Math.round(p.v*3.6))
+ if($('kmh').textContent!==speed)$('kmh').textContent=speed
  const count=race.t<-3?'Redo?':race.t<0?Math.ceil(-race.t):race.t<.8?'Kör!':p.time?'Mål!':''
  if(count!==lastCount){$('count').textContent=count;if(count)sound.beep(count==='Kör!');lastCount=count}
  const boost=$('boost');boost.hidden=!p.drift&&!p.boost
@@ -219,6 +284,12 @@ function frame(now){
  boost.style.color=p.charge>.54||p.boost?'#ffda25':'#82e7ff'
  }
  sound.drive(p)
- if(!room&&(p.time||race.t>=360||race.players.some(a=>a.time&&race.t-a.time>45)))results()
+ if(!room&&(p.time||race.t+tick>deadline(race)+1e-8))results()
 }
-home()
+let saved
+try{saved=JSON.parse(sessionStorage.getItem('kart-room'))}catch{}
+if(saved?.code&&saved.key&&(!invite||invite===saved.code)){
+ room={code:saved.code};key=saved.key;mode='host';screen='resume'
+ panel.innerHTML='<h2>Ansluter igen …</h2><div class="row">'+btn('cancelResume','Till menyn','back')+'</div>'
+ net('sync')
+}else home()

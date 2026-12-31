@@ -1,12 +1,23 @@
 # STHLM Kart
 
-Ett svenskt arkadracingspel för 1–4 spelare. Kör tre varv på Stureplan, i Gamla stan, på Södermalm eller längs Strandvägen. Banorna är stiliserade tolkningar av platserna.
+Svenskt arkadracingspel för 1–4 personer. Välj förarnamn och en av fyra folkdräktsinspirerade förare. Kör tre varv och vinn dalahästen. Banorna är fria tolkningar av Stockholm. Avstånd, höjdskillnader och gatunät har anpassats till racing.
 
 ## Spela
 
-Välj ett namn och en dräkt. Värden väljer **Skapa lopp**, bana och **Skapa rum**. De andra öppnar samma spelsida, väljer **Gå med** och skriver rumskoden. Värden startar när alla är med. Solo ger tre datorstyrda motståndare.
+**Kör solo** startar ett lopp mot tre datorförare utan rumskod. Solosimuleringen körs på enheten när spelet har laddats.
 
-Håll inne gas och styr med pilarna. Driftknappen på mobilen ger samtidigt gas. Håll drift medan du svänger och släpp vid gul indikator för boost. På tangentbord används WASD eller piltangenterna och mellanslag för drift. Först efter tre varv vinner. Övriga får 45 sekunder på sig efter vinnaren. Maximal tävlingstid är sex minuter.
+**Skapa lopp** öppnar banval och sedan ett rum. Dela inbjudan eller ge kompisarna den fem tecken långa rumskoden. Varje spelare använder sin egen telefon. På startsidan väljer de **Gå med**, eller rumsknappen om de har öppnat en inbjudningslänk. Värden startar när alla är med.
+
+Styr med pilarna och håll inne gas. Dra tummen mellan knapparna för att växla. Driftknappen på mobilen ger samtidigt gas. Håll drift medan du svänger och släpp vid gul indikator för boost. På tangentbord används WASD eller piltangenterna och mellanslag för drift. Först efter tre varv vinner. Övriga får 45 sekunder på sig efter vinnaren. Maximal tävlingstid är sex minuter.
+
+| Bana | Hållpunkter |
+| --- | --- |
+| Stureplansrundan | Svampen, Humlegården, Kungstornen |
+| Gamla stan | Skeppsbron, Slottsbacken, Stortorget |
+| Södermalm | Slussen, Katarinahissen, Medborgarplatsen |
+| Strandvägen | Nybroplan, Dramaten, spårvagn och kaj |
+| Vasastan | Odenplan, Gustav Vasa kyrka, Stadsbiblioteket |
+| Brovarvet | Centralbron, Riddarholmen, Västerbron, Stadshuset |
 
 ## Kör på eget nätverk
 
@@ -14,4 +25,4 @@ Installera Node.js 24. Kör `npm ci` och `npm run dev` i projektmappen. Öppna d
 
 ## Teknik och test
 
-`npm test` testar fysik, målgång, rum och återspel med simulerade klienter. `npm run build` bygger Worker-modulen med inbäddade resurser i dist/server. D1-bindningen DB använder migreringen i drizzle/. Servern räknar på gemensamma positioner och tider, och varje klient uppskattar rörelser mellan uppdateringar. Inaktiva rum förfaller efter en timme och rensas när nya rum skapas. Förarnamn och vald dräkt sparas på enheten. Omladdning av sidan avslutar den lokala spelsessionen.
+`npm test` testar fysik, målgång, rum, styrning, omspel och solo med simulerade klienter. `npm run build` bygger Worker-modulen med inbäddade resurser i dist/server. D1-bindningen DB använder migreringen i drizzle/. Servern räknar på gemensamma positioner och tider, och varje klient uppskattar rörelser mellan uppdateringar. Fysiken räknas i steg om 1/60 s. Inaktiva rum förfaller efter en timme och rensas när nya rum skapas. Förarnamn och vald dräkt sparas på enheten. Spelarens rumsnyckel lagras separat i flikens sessionStorage för återanslutning efter omladdning. Spelare utan kontakt i 30 sekunder kan förlora sin plats.
