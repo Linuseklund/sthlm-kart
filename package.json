@@ -1,0 +1,1 @@
+{"name":"sthlm-kart","type":"module","scripts":{"dev":"node dev.js","build":"node build.js","test":"node game.test.js"},"dependencies":{"@fontsource/archivo-black":"^6.0.1","@fontsource/barlow":"^6.0.2","@fontsource/barlow-condensed":"^6.0.2","@fontsource/racing-sans-one":"^6.0.0","esbuild":"^0.28.2","three":"^0.175.0"}}

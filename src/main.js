@@ -1,0 +1,224 @@
+import {roads,point,driver,advance,laps,clamp,ranking,clothes,colors} from './physics.js'
+import {scene} from './scene.js'
+import {sound} from './sound.js'
+const $=id=>document.getElementById(id)
+const panel=$('panel'),tools=$('tools'),modal=$('modal'),hud=$('hud')
+const paths={
+ sound:'M11 4 5 9H2v6h3l6 5z M15 8q4 4 0 8 M18 4q8 8 0 16',
+ mute:'M11 4 5 9H2v6h3l6 5z M16 9l6 6m0-6-6 6',
+ help:'M7 8a5 5 0 1 1 8 4q-3 1-3 4 M12 20v.2',
+ person:'M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21v-2a6 6 0 0 1 6-5h4a6 6 0 0 1 6 5v2Z',
+ users:'M14 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM2 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2M17 4q6 4 0 8M20 14q3 1 3 6',
+ dice:'M3 5q0-2 2-2h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2Z M7.5 7.5h.2M12 12h.2M16.5 16.5h.2',
+ flag:'M4 22V3q4-2 8 0t9 0v12q-5 2-9 0t-8 0',
+ back:'M15 5l-7 7 7 7',close:'M5 5l14 14m0-14L5 19',right:'M8 5l7 7-7 7',
+ copy:'M9 9h12v12H9zM5 15H3V3h12v2',exit:'M9 4H4v16h5m5-13 6 5-6 5M8 12h12',
+ wheel:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM3 10h18M12 21v-9M9 11l3 4 3-4',
+}
+const icon=n=>`<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${['help','right','back'].includes(n)?3:2.1}" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="${paths[n]}"/>${n==='flag'?'<path fill="currentColor" stroke="none" d="M4 3h4v4H4zm4 4h4v4H8zm-4 4h4v4H4zm8-8 4 1v4l-4-1zm4 5h5v4h-5zm-4 3 4 1v4l-4-1z"/>':''}</svg>`
+const esc=s=>s.replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
+const btn=(a,t,ic,cls='')=>`<button data-a="${a}" class="${cls}">${ic?icon(ic):''}<span>${t}</span></button>`
+const circle=(a,n,title,cls='')=>`<button class="circle ${cls}" data-a="${a}" aria-label="${title}" title="${title}">${icon(n)}</button>`
+const avatar=(i,select=false)=>`<${select?'button':'span'} style="--pos:${i%2*100}% ${Math.floor(i/2)*100}%" class="face ${select&&look===i?'active':''}" ${select?'data-a="look'+i+'" aria-pressed="'+(look===i)+'"':''} aria-label="${clothes[i]}" title="${clothes[i]}"></${select?'button':'span'}>`
+const heading=(t,a='home')=>`<div class="heading">${circle(a,'back','Tillbaka')}<h2>${t}</h2></div>`
+const primary=(a,t,ic='flag')=>btn(a,t,ic,'primary')
+const time=t=>[Math.floor(t/60),Math.floor(t%60),Math.floor(t*100%100)].map(n=>String(n).padStart(2,'0')).join(':').replace(/:(\d\d)$/,',$1')
+const names=['Alva','Viggo','Elsa','Olle','Siv','Ture','Saga','Malte','Maja','Arvid','Freja','Tage']
+let name='',look=0,track=0,mode,screen='home',room,key,world,race,me=0,request=0,timer,toastTimer,offset=0,simTime=0,renderState=[],lastFrame=0,paused=false,waiting=false,soloStart=0,lastCount
+try{name=localStorage.kartname||'';look=Number(localStorage.kartlook)||0}catch{}
+function toast(t){
+ $('toast').hidden=false;$('toast').textContent=t;clearTimeout(toastTimer)
+ toastTimer=setTimeout(()=>$('toast').hidden=true,3200)
+}
+function nav(){
+ tools.innerHTML=circle('sound',sound.enabled?'sound':'mute',sound.enabled?'Stäng av ljud':'Slå på ljud')+(race?circle('exit','exit','Lämna lopp'):circle('help','help','Så spelar du'))
+}
+function home(){
+ request++;clearTimeout(timer);room=key=race=null;modal.close();screen='home';paused=waiting=false;hud.hidden=true
+ document.body.classList.remove('play');sound.stop();nav()
+ panel.innerHTML=`<label for="name">Förarnamn</label><div class="field">${icon('person')}<input maxlength="14" id="name" autocomplete="off" placeholder="Skriv ditt namn" value="${esc(name)}"><button data-a="dice" aria-label="Slumpa namn" title="Slumpa namn">${icon('dice')}</button></div>
+ <div class="label">Folkdräkt<strong id="region">${clothes[look]}</strong></div>
+ <div class="avatars">${clothes.map((_,i)=>avatar(i,true)).join('')}</div>
+ ${primary('host','Skapa lopp')}<div class="row">${btn('join','Gå med','users')}${btn('solo','Kör solo','wheel')}</div>`
+ $('name').oninput=e=>name=e.target.value
+ $('name').onkeydown=e=>{if(e.key==='Enter')e.target.blur()}
+}
+function save(){
+ name=name.trim()||names[look]
+ try{localStorage.kartname=name;localStorage.kartlook=look}catch{}
+}
+function map(k,markers=false){
+ const r=roads[k],xs=r.samples.map(a=>a.x),zs=r.samples.map(a=>a.z),x=Math.min(...xs),z=Math.min(...zs)
+ const w=Math.max(...xs)-x,h=Math.max(...zs)-z,s=100/Math.max(w,h)
+ const pts=r.samples.filter((_,i)=>i%4===0).map(p=>p.x.toFixed(1)+','+p.z.toFixed(1)).join(' ')
+ return `<svg viewBox="${x-12/s} ${z-12/s} ${w+24/s} ${h+24/s}"><polygon fill="none" stroke="#061539" stroke-width="${markers?11/s:15/s}" points="${pts}"/><polygon fill="none" stroke="currentColor" stroke-width="${markers?6/s:8/s}" points="${pts}"/><circle fill="#ffda16" r="${7/s}"/>${markers?race.players.map((p,i)=>`<circle id="dot${i}" fill="${colors[p.look]}" r="${(me===i?7:5)/s}" stroke="${me===i?'#ffeb52':'#fff'}" stroke-width="${2/s}"/>`).join(''):''}</svg>`
+}
+function choose(){
+ screen='tracks'
+ panel.innerHTML=heading('Välj bana',room?'leave':'home')+roads.map((r,i)=>`<button class="track ${track===i?'active':''}" data-a="track${i}">${map(i)}<div>${r.name}<span class="small">${r.desc}</span></div></button>`).join('')+primary('go',mode==='solo'?'Starta lopp':room?'Nytt lopp':'Skapa rum')
+}
+function join(){
+ screen='join'
+ panel.innerHTML=heading('Gå med')+`<label for="code">Rumskod</label><div class="field">${icon('users')}<input id="code" maxlength="5" autocomplete="off" placeholder="ABCDE" autocapitalize="characters"></div>`+primary('enter','Gå med','users')
+ $('code').focus()
+ $('code').onkeydown=e=>{if(e.key==='Enter')handle('enter')}
+}
+function people(ps,done=false){
+ return '<div class="list">'+ps.map((p,i)=>`<div class="person">${done?(i+1)+'.':''}${avatar(p.look)}<span class="name">${esc(p.name)}${p.i===me?' (du)':''}</span><span class="small">${done?p.time?time(p.time):p.left?'Lämnat':room?.stage==='race'?'Kör …':'Bröt':room.host===p.i?'Värd':clothes[p.look]}</span></div>`).join('')+'</div>'
+}
+function lobby(){
+ screen='lobby'
+ const host=me===room.host
+ panel.innerHTML=heading('Stureplan','exit')+`<div class="small">${roads[room.track].name} · ${laps} varv</div><div class="invite"><div><div class="small">Rumskod</div><strong>${room.code}</strong></div>${circle('share','copy','Dela länk och rumskod')}</div><div class="label">Förare <strong>${room.players.length} / 4</strong></div>`+people(room.players)+(host?primary('start','Starta lopp'):'<p class="small">Väntar på att värden startar …</p>')
+ if(host&&room.players.length<2){panel.lastElementChild.disabled=true;panel.lastElementChild.textContent='Väntar på förare'}
+}
+const horse=`<svg viewBox="0 0 160 127"><path fill="#ffc21d" stroke="#ffed87" stroke-width="3" d="M37 105h86l8 18H29Z"/><path fill="#ed302b" stroke="#ffce41" stroke-linejoin="round" stroke-width="3" d="M24 99l5-44-11-17 24 7h40l15-36 11 8 10-10 1 15 24 22-12 12-18-8-3 51H91l-6-22H58L45 99Z"/><path fill="#156f8e" stroke="#ffcd1d" stroke-width="5" d="M43 45q21 45 38 0ZM87 37l27 18-3 12-29-20Z"/><circle cx="113" cy="31" r="3" fill="#121730"/><path stroke="#fff4b1" fill="none" stroke-width="4" d="M101 18 91 35m31 14 12-12M32 89h16m44 0h17M53 49l10 8 8-8"/></svg>`
+function results(){
+ const order=ranking(room?.players||race.players),winner=order[0]
+ if(!modal.open)modal.showModal()
+ modal.innerHTML=`<div class="win">${winner.time?horse:''}<h2>${winner.time?esc(winner.name)+' vann!':'Tiden är ute'}</h2><p class="small">${roads[race.track].name} · ${laps} varv</p></div>`+people(order,true)+(room?.stage==='race'?'<p class="small">Väntar på övriga förare …</p>':!room||room.host===me?primary('rematch','Kör igen'):'<p>Väntar på värden …</p>')+'<div class="row">'+btn('leave','Till menyn','exit')+'</div>'
+ screen='results';sound.stop()
+}
+function info(exit=false){
+ release();if(race&&!room){paused=true;sound.stop()}
+ modal.innerHTML=circle('close','close','Stäng','close')+(exit?`<h2>Lämna loppet?</h2><p>${room?'De andra förarna kan fortsätta tävla.':'Din tid i det här loppet försvinner.'}</p><div class="row">${btn('leave','Lämna','exit')}${btn('close','Fortsätt')}</div>`:`<h2>Så spelar du</h2><p>Välj namn och folkdräkt. Skapa ett lopp och dela koden med upp till tre vänner, eller kör solo mot tre datorförare.</p><p><b>Styr</b> med pilarna. Håll inne gasen och bromsa inför snäva kurvor. Du kan preja andra bilar.</p><p><b>Drifta</b> genom att hålla in drift medan du svänger i fart. På mobilen håller driftknappen också gasen åt dig. Släpp när mätaren är gul för en boost!</p><p><b>På dator</b> använder du piltangenterna eller WASD och mellanslag för drift.</p><p>Först över mål efter tre varv vinner dalahästen.</p>${primary('close','Jag fattar!','wheel')}`)
+ modal.showModal()
+}
+modal.oncancel=e=>{e.preventDefault();if(screen!=='results')handle('close')}
+async function net(kind,extra={}){
+ const id=++request,start=performance.now()
+ clearTimeout(timer)
+ const login=kind==='create'||kind==='join'
+ if(kind!=='sync')waiting=true
+ try{
+ const res=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind,code:room?.code,key,round:room?.round,input:input(),...extra}),signal:AbortSignal.timeout(6000)})
+ const r=await res.json()
+ if(id!==request)return
+ if(!res.ok){
+  if([403,404].includes(res.status))home()
+  if(res.status!==503)toast(r.error)
+  return
+ }
+ const old=room;room=r;me=r.me;track=r.track
+ if(login)key=r.key
+ const delay=(performance.now()-start)/2
+ const clock=r.now+Math.min(260,delay)-performance.now()
+ offset=login?clock:offset*.82+clock*.18
+ if(screen==='tracks'&&r.stage==='done'&&r.host===me)return
+ if(r.stage==='lobby'){
+  if(race){race=null;hud.hidden=true;modal.close();document.body.classList.remove('play');nav()}
+  if(screen!=='lobby'||JSON.stringify(old?.players)!==JSON.stringify(r.players)||old.host!==r.host)lobby()
+ }else{
+  if(!race)begin(structuredClone(r))
+  else race=structuredClone(r)
+  if(r.stage==='done'||r.players[me].time){
+   if(screen!=='results'||old.stage!==r.stage||old.host!==r.host||old.players.some((p,i)=>p.time!==r.players[i]?.time||p.left!==r.players[i]?.left))results()
+  }
+ }
+ }catch(e){if(id===request)toast(room?'Ansluter igen …':'Kunde inte nå servern. Försök igen.');console.warn(e)}
+ finally{
+ if(id===request){waiting=false;if(room)timer=setTimeout(()=>net('sync'),room.stage==='race'?(screen==='results'?450:80):800)}
+ }
+}
+function leave(){
+ if(room)fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'leave',code:room.code,key}),keepalive:true}).catch(()=>{})
+ home()
+}
+async function handle(a){
+ sound.unlock()
+ if(waiting&&a!=='sound')return
+ if(a==='sound'){sound.toggle();nav();return}
+ sound.tap()
+ if(a.startsWith('look')){
+ look=+a.at(-1);$('region').textContent=clothes[look]
+ document.querySelectorAll('.avatars button').forEach((el,i)=>{el.classList.toggle('active',i===look);el.setAttribute('aria-pressed',i===look)})
+ }else if(a.startsWith('track')){track=+a.at(-1);choose()}
+ else if(a==='dice')$('name').value=name=names[Math.floor(Math.random()*names.length)]
+ else if(a==='help')info()
+ else if(a==='close'){modal.close();paused=false;lastFrame=performance.now()}
+ else if(a==='exit')info(true)
+ else if(a==='leave'||a==='home')leave()
+ else if(a==='solo'||a==='host'||a==='join'){
+ save();mode=a;track=0
+ if(a==='join')join();else choose()
+ }else if(a==='go'){
+ if(mode==='solo'){
+ me=0
+ const ps=[driver(name,look,0),...[1,2,3].map(i=>driver(names[(look+i)%4],(look+i)%4,i,true))]
+ ps[0].s=ps[1].s=-7;ps[2].s=ps[3].s=-3
+ begin({track,t:-3.5,players:ps})
+ }else if(room)net('again',{track})
+ else net('create',{name,look,track})
+ }else if(a==='enter')net('join',{name,look,code:$('code').value.trim().toUpperCase()})
+ else if(a==='start')net('start')
+ else if(a==='share'){
+ const text='STHLM Kart · Gå med i rum '+room.code+' på '+location.origin
+ try{if(navigator.share)await navigator.share({text});else{await navigator.clipboard.writeText(text);toast('Länk och rumskod kopierade!')}}catch(e){if(e.name!=='AbortError')toast(text)}
+ }else if(a==='rematch'){
+ modal.close();race=null;hud.hidden=true;document.body.classList.remove('play');nav();choose()
+ }
+}
+document.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(el)handle(el.dataset.a)})
+const keys={ArrowUp:1,KeyW:1,ArrowDown:2,KeyS:2,ArrowLeft:4,KeyA:4,ArrowRight:8,KeyD:8,Space:16}
+const held=new Map()
+function input(){let n=0;for(const bit of held.values())n|=bit;return n}
+function release(){held.clear();document.querySelectorAll('.pad button').forEach(b=>b.classList.remove('on'))}
+window.onblur=release
+window.onkeydown=e=>{
+ if(!race||modal.open)return
+ if(keys[e.code]){e.preventDefault();held.set(e.code,keys[e.code])}
+ if(e.key==='Escape')info(true)
+}
+window.onkeyup=e=>held.delete(e.code)
+hud.onpointerdown=e=>{
+ const b=e.target.closest('[data-key]')
+ if(b){e.preventDefault();sound.unlock();b.setPointerCapture(e.pointerId);held.set(e.pointerId,+b.dataset.key);b.classList.add('on')}
+}
+hud.onlostpointercapture=hud.onpointerup=hud.onpointercancel=e=>{held.delete(e.pointerId);e.target.closest('button')?.classList.remove('on')}
+hud.oncontextmenu=e=>e.preventDefault()
+let frameId
+function begin(r){
+ cancelAnimationFrame(frameId);release();race=r;screen='race';renderState=structuredClone(r.players)
+ modal.close();document.body.classList.add('play');hud.hidden=false;nav()
+ hud.innerHTML=`<div id="stats"></div><div id="clock"></div><div id="map">${map(track,true)}</div><div id="count"></div><div id="speed"></div><div id="boost" hidden></div>
+ ${r.players.map((p,i)=>`<div id="tag${i}" hidden class="tag">${esc(p.name)}</div>`).join('')}
+ <div id="controls"><div class="pad"><button aria-label="Vänster" data-key="4">${icon('back')}</button><button aria-label="Höger" data-key="8">${icon('right')}</button></div><div class="pad"><button class="drift" data-key="17">Drift</button><button class="brake" data-key="2">Broms</button><button class="gas" data-key="1">Gas</button></div></div>
+ <div id="keys">← → Styr &nbsp; ↑ Gas &nbsp; ↓ Broms &nbsp; ␣ Drift</div>`
+ try{world=scene($('world'),r,me)}catch(err){console.error(err);leave();toast('Kunde inte starta 3D-grafik. Aktivera WebGL i webbläsaren.');return}
+ lastCount=null;lastFrame=performance.now();simTime=-3.5
+ frameId=requestAnimationFrame(frame)
+}
+function frame(now){
+ if(!race||screen==='results')return
+ frameId=requestAnimationFrame(frame)
+ const dt=Math.max(0,Math.min(.25,(now-lastFrame)/1000));lastFrame=now
+ if(paused)return
+ const p=race.players[me],road=roads[track]
+ p.input=input()
+ if(room)simTime=Math.min((now+offset-room.start)/1000,room.t+.55)
+ else simTime+=dt
+ advance(race,simTime)
+ race.players.forEach((a,i)=>{
+ const b=renderState[i],k=room?1-Math.exp(-dt*17):1
+ const x=b.x+(a.x-b.x)*k,s=b.s+(a.s-b.s)*k
+ Object.assign(b,a,{s,x})
+ const v=point(road,s),dot=$('dot'+i)
+ dot.setAttribute('cx',v.x);dot.setAttribute('cy',v.z);dot.style.display=a.left?'none':''
+ })
+ world.draw(renderState,dt,now)
+ const pos=ranking(race.players).indexOf(p)+1
+ const stats=`<div><b>${pos}</b>/${race.players.length}</div><span>VARV ${clamp(1+Math.floor(p.s/road.len),1,laps)}/${laps}</span>`
+ if($('stats').innerHTML!==stats)$('stats').innerHTML=stats
+ $('clock').textContent=time(Math.max(0,p.time||race.t))
+ $('speed').innerHTML='<b>'+Math.round(p.v*3.6)+'</b> km/h'
+ const count=race.t<-3?'Redo?':race.t<0?Math.ceil(-race.t):race.t<.8?'Kör!':p.time?'Mål!':''
+ if(count!==lastCount){$('count').textContent=count;if(count)sound.beep(count==='Kör!');lastCount=count}
+ const boost=$('boost');boost.hidden=!p.drift&&!p.boost
+ if(!boost.hidden){
+ boost.textContent=p.boost?'Boost!':p.charge>.54?'Släpp för boost':'Drift '+Math.round(p.charge/.54*100)+' %'
+ boost.style.color=p.charge>.54||p.boost?'#ffda25':'#82e7ff'
+ }
+ sound.drive(p)
+ if(!room&&(p.time||race.t>=360||race.players.some(a=>a.time&&race.t-a.time>45)))results()
+}
+home()

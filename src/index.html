@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<title>STHLM Kart – Folkrace i Stockholm</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#0b1c42">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ctext y='52' font-size='51'%3E🏁%3C/text%3E%3C/svg%3E">
+<link rel="preload" href="/cover.webp" as="image">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div id="sky"></div>
+<canvas id="world"></canvas>
+<main id="menu">
+<div id="stack">
+<svg id="logo" role="img" aria-label="STHLM Kart" viewBox="0 0 470 210">
+<defs>
+<linearGradient id="ice" x2="0" y2="1"><stop stop-color="#fff"/><stop offset=".54" stop-color="#fff"/><stop offset="1" stop-color="#acd9ff"/></linearGradient>
+<linearGradient id="gold" x2="0" y2="1"><stop stop-color="#fff582"/><stop offset=".42" stop-color="#ffdc00"/><stop offset="1" stop-color="#ff9506"/></linearGradient>
+<g id="sthlm" fill-rule="evenodd">
+<path d="M66 0H13L0 12V39L10 47H40V55H0V73H52L65 61V36L55 28H24V19H66Z M70 0H136V20H115V73H91V20H70Z M141 0H165V26H184V0H208V73H184V47H165V73H141Z M215 0H239V53H273V73H215Z M278 0H308L321 33L334 0H364V73H341V33L327 66H315L301 33V73H278Z"/>
+</g>
+<g id="kart" fill-rule="evenodd">
+<path d="M0 0H30V31L56 0H91L51 44L88 91H50L30 61V91H0Z M79 91L109 0H155L184 91H151L147 75H115L110 91Z M121 55H142L132 21Z M189 0H258L273 14V47L258 59L278 91H243L226 62H219V91H189Z M219 22V42H243V22Z M280 0H366V25H339V91H307V25H280Z"/>
+</g>
+<g id="word"><use href="#sthlm"/><use href="#kart" y="78"/></g>
+</defs>
+<g transform="translate(82 33) rotate(-4) skewX(-13)">
+<path d="M-9 5H-46L-8 12M-8 27H-74L-8 39M-9 51H-58L-9 61" fill="white" stroke="#091634" stroke-width="5"/>
+<path d="M-16 87H-66L-7 99M-9 112H-81L-10 124M-8 138H-57L-7 146" fill="#ffce00" stroke="#091634" stroke-width="5"/>
+<use href="#word" stroke="#fff" stroke-width="24" stroke-linejoin="round" y="6"/>
+<use href="#word" stroke="#081832" stroke-width="19" stroke-linejoin="round" y="7"/>
+<use href="#word" stroke="#0a1a39" stroke-width="16" stroke-linejoin="round"/>
+<use href="#sthlm" fill="#407ccd" y="5" stroke="#081832" stroke-width="5" paint-order="stroke"/>
+<use href="#sthlm" fill="url(#ice)" stroke="white" stroke-width="1"/>
+<use href="#kart" fill="#d55c02" y="84" stroke="#081832" stroke-width="6" paint-order="stroke"/>
+<use href="#kart" y="78" fill="url(#gold)" stroke="#fff58b" stroke-width="1.5"/>
+</g>
+<path d="M130 12l3 13 14 3-14 3-3 14-3-14-14-3 14-3zM404 73l3 13 14 3-14 3-3 14-3-14-14-3 14-3z" fill="#fff"/>
+</svg>
+<section id="panel" class="panel"></section>
+</div>
+</main>
+<nav id="tools"></nav>
+<div id="hud" hidden></div>
+<dialog id="modal" class="panel"></dialog>
+<div id="toast" role="status" hidden></div>
+<script type="module" src="/app.js"></script>
+</body></html>
