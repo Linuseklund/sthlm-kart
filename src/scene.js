@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {daylight,vehicleShade,sky} from './light.js'
 import {facades,streetscape,water} from './architecture.js'
 import {policeCar,vehicle} from './motors.js'
 import {streetAt} from './streets.js'
@@ -11,6 +12,7 @@ const v=(x,y,z)=>new T.Vector3(x,y,z)
 const white=0xfff8dd,black=0x182137,red=0xe62927,yellow=0xffc526,blue=0x056ecc
 const shapes={box:new T.BoxGeometry(),ball:new T.DodecahedronGeometry(.5),round:new T.SphereGeometry(.5,12,8),tube:new T.CylinderGeometry(.5,.5,1,12),cone:new T.CylinderGeometry(.03,.5,1,8),roof:new T.CylinderGeometry(.32,.54,1,4,1,false,Math.PI/4),cap:new T.CylinderGeometry(.5,.27,1,24)}
 const matte=new T.MeshLambertMaterial({flatShading:true})
+const gloss=new T.MeshPhongMaterial({shininess:27,specular:0x44424a,flatShading:true})
 function batch(parent,cast=true,split=false){
  const groups={},temp=new T.Object3D(),frame=new T.Matrix4(),euler=new T.Euler(),quat=new T.Quaternion()
  function origin(x=0,y=0,z=0,ry=0,rx=0){
@@ -24,9 +26,9 @@ function batch(parent,cast=true,split=false){
  }
  function add(){
  for(const [key,items] of Object.entries(groups)){
- const mesh=new T.InstancedMesh(shapes[key.split(':')[0]],matte,items.length)
+ const mesh=new T.InstancedMesh(shapes[key.split(':')[0]],cast?matte:gloss,items.length)
  items.forEach(([m,c],i)=>{mesh.setMatrixAt(i,m);mesh.setColorAt(i,c)})
- mesh.castShadow=cast;mesh.receiveShadow=cast||!split;parent.add(mesh)
+ mesh.castShadow=cast;mesh.receiveShadow=true;parent.add(mesh)
  }
  }
  return {origin,add,box:shape.bind(null,'box'),ball:shape.bind(null,'ball'),cyl:shape.bind(null,'tube'),round:shape.bind(null,'round'),cone:shape.bind(null,'cone'),cap:shape.bind(null,'cap'),roof:shape.bind(null,'roof')}
@@ -35,14 +37,6 @@ function texture(w,h,paint){
  const c=document.createElement('canvas');c.width=w;c.height=h
  paint(c.getContext('2d'),w,h)
  const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;return t
-}
-const shade=texture(128,128,c=>{
- const g=c.createRadialGradient(64,64,5,64,64,64);g.addColorStop(0,'#090720ef');g.addColorStop(.58,'#100d2090');g.addColorStop(1,'#130d2500')
- c.fillStyle=g;c.fillRect(0,0,128,128)
-})
-function shadow(parent,w,d,y=.04){
- const m=new T.Mesh(new T.PlaneGeometry(w,d),new T.MeshBasicMaterial({map:shade,transparent:true,depthWrite:false}))
- m.rotation.x=-PI/2;m.position.y=y;parent.add(m);return m
 }
 function sign(parent,str,w,h,pos,angle=0,bg='#113377'){
  const street=bg==='#1c4784'
@@ -65,7 +59,7 @@ function kart(parent,i){
  const car=new T.Group();parent.add(car)
  const {box,ball,cyl,round,add}=batch(car,false)
  const color=colors[i],skin=i===2?0xa35d39:0xffbb88,hair=[0xffb52c,0x572a19,0x24171f,0xc95015][i]
- shadow(car,4.1,5.2)
+ vehicleShade(car)
  box(black,0,.38,0,1.8,.32,2.77)
  round(color,0,.64,-.12,2.12,.84,3.05)
  box(color,0,.72,1.13,1.65,.55,.49)
@@ -212,7 +206,7 @@ function city(parent,r,k){
   }
  }
  // Canal, quayside terraces, distant rooftops and skyline.
- const cx=k===5?124:80,cz=k===5?-93:-70,radius=k===5?276:235
+ const cx=k===5?166:80,cz=k===5?-76:k===3?-115:-70,radius=k===5?287:k===3?258:255
  const blocks=Math.round(TAU*radius/19)
  for(let j=0;j<blocks;j++){
   const a=TAU*j/blocks,x=cx+Math.sin(a)*radius,z=cz+Math.cos(a)*radius
@@ -228,7 +222,7 @@ function city(parent,r,k){
  for(const side of [-1,1])for(let s=0;s<r.len;s+=18){
   const st=r.street[s]
   if(k===2&&side<0&&s<171)continue
-  if(st.bridge||side<0&&st.quay||reserved(k,s,side)||k===5&&side>0)continue
+  if(st.bridge||side===st.quay||reserved(k,s,side)||k===5&&side>0)continue
   const a=point(r,s,side*35)
   if(r.samples.some((p,i)=>i%4===0&&Math.hypot(p.x-a.x,p.z-a.z)<26))continue
   const h=14+rand()*11,idx=Math.floor(rand()*12)
@@ -258,6 +252,37 @@ function city(parent,r,k){
    if(s%70===0&&side<0&&!r.street[s].quay)flag(0,.71,0)
   }
  }
+ // Ground the street furniture with a single batched contact layer.
+ const contacts=r.blocks.filter(b=>b.type==='tree'||b.type==='parked'||b.type==='lamp')
+ const soft=texture(64,64,c=>{
+  const g=c.createRadialGradient(32,32,1,32,32,32)
+  g.addColorStop(0,'#090e1ac9');g.addColorStop(.52,'#0e122452');g.addColorStop(1,'#10142c00')
+  c.fillStyle=g;c.fillRect(0,0,64,64)
+ })
+ const layer=new T.InstancedMesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:soft,transparent:true,depthWrite:false}),contacts.length)
+ layer.userData.ownGeometry=true
+ const stamp=new T.Object3D()
+ contacts.forEach(({type,s,x},i)=>{
+  const p=point(r,s,x),width=type==='lamp'?1.6:type==='tree'?3.4:4.7
+  stamp.position.set(p.x,p.y+(r.street[s].junction!==undefined ? .038 : .17),p.z)
+  stamp.rotation.set(p.slope-PI/2,-p.h,0,'YXZ')
+  stamp.scale.set(width,type==='parked'?7.7:width,1)
+  stamp.updateMatrix();layer.setMatrixAt(i,stamp.matrix)
+ })
+ parent.add(layer)
+ // The stone retaining walls are below the edge, never a driving barrier.
+ for(let s=0;s<r.len;s+=3){
+  const st=r.street[s]
+  if(st.bridge)continue
+  if(st.quay){
+   place(s,st.quay*13.4,0,true)
+   box(0x948775,0,-5.1,0,2.1,10,4.7)
+  }
+  if(k===5){
+   place(s,-25)
+   box(0x9b8b7e,0,-6,0,29,11.3,6.5)
+  }
+ }
  // Swedish speed signs with a yellow field and red ring.
  const limit=k===1?30:k===5?70:40
  const face=texture(128,128,c=>{
@@ -280,8 +305,8 @@ function city(parent,r,k){
  if(!k)for(let i=-42;i<32;i+=16){
   place(i,-24,PI/2);house(17,22,i===-10,(i+42)/16%4)
  }
- if(k===1||k===3)for(let i=-50;i<r.len*(k===1?.37:.55);i+=55){
-  if(k===3&&(i>=110&&i<=172||i===5))continue
+ if(k===1||k===3)for(let i=-50;i<(k===1?202:277);i+=55){
+  if(k===3&&(i>=110&&i<=172||i===5||i===-50))continue
   place(i,-32);box(white,0,-2.62,0,5,2,13);box(0x296aaa,0,-2.88,0,5.1,.69,13.2)
   cyl(white,0,4,0,.17,12,.17);cone(white,0,3.9,0,4.4,10,2.5)
  }
@@ -294,7 +319,7 @@ function city(parent,r,k){
   if(a.bridge)continue
   place(j)
   for(const side of [-1,1]){
-   const sea=side<0&&a.quay
+   const sea=side===a.quay
    if(!sea){
     box(0x595b63,side*27,-.63,0,25,1.1,11)
     for(const z of [-6.65,6.65])box(0xb7af9f,side*27,-.5,z,25,1.1,2.4)
@@ -329,7 +354,7 @@ function city(parent,r,k){
  }
  // Traditional steeples above the old town and the terraces of Södermalm.
  if(k===1||k===2){
- origin(69,0,-67)
+ origin(69,0,k===1?31:-67)
  box(0xba674c,0,13,0,21,30,31);roof(iron,0,32,0,30,9,43)
  box(0xac5737,0,21,10,11,43,11);cone(copper,0,55,10,15,30,15);ball(yellow,0,70,10,1,1,1)
  }
@@ -346,28 +371,6 @@ function city(parent,r,k){
  }
  add()
 }
-function sky(parent){
- const dome=new T.Mesh(new T.SphereGeometry(390,32,16),new T.ShaderMaterial({
- side:T.BackSide,depthWrite:false,
- vertexShader:'varying vec3 dir; void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
- fragmentShader:`varying vec3 dir;void main(){
- vec3 d=normalize(dir);float t=smoothstep(-.05,.72,d.y);
- vec3 c=mix(vec3(.86,.95,1.),vec3(.025,.355,.97),pow(t,.46));
- float l=max(dot(d,normalize(vec3(-.67,1.,.455))),0.);
- gl_FragColor=vec4(c+vec3(1.,.86,.52)*(pow(l,14.)*.5+pow(l,480.)),1.);
- #include <colorspace_fragment>
- }`
- }))
- parent.add(dome)
- const clouds=batch(dome,false)
- for(let i=0;i<20;i++){
- const a=i*TAU/20
- clouds.origin(Math.sin(a)*198,39+Math.sin(i*12)*13,Math.cos(a)*198,a)
- for(let j=0;j<5;j++)clouds.round(0xffffff,j*10-20,Math.sin(j*1.14)*4,0,28,12+Math.sin(j*1.5)*7,22)
- }
- clouds.add()
- return dome
-}
 export function scene(canvas,r,me){
  if(!renderer){
  renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
@@ -377,20 +380,13 @@ export function scene(canvas,r,me){
  if(previous)previous()
  const root=new T.Scene(),road=roads[r.track]
  root.background=new T.Color(0x90dafa)
- root.fog=new T.FogExp2(0xc9e3f7,r.track===5?.0047:.0061)
  const camera=new T.PerspectiveCamera(59,1,.15,470)
- const sun=new T.DirectionalLight(0xfff0d7,2.35)
- sun.castShadow=true;sun.shadow.mapSize.set(2048,2048)
- Object.assign(sun.shadow.camera,{left:-162,right:162,bottom:-182,top:182,near:1,far:630})
- sun.shadow.camera.updateProjectionMatrix();sun.shadow.normalBias=.09;sun.shadow.bias=-.00015
- const center=point(road,road.len*.47)
- sun.target.position.set(center.x*.49,0,center.z*.63);sun.position.copy(sun.target.position).add(v(-166,246,112))
- root.add(new T.HemisphereLight(0xe5f2ff,0xffdbcd,1.72),sun,sun.target)
- const dome=sky(root),ripples=water(root,r.track,texture)
+ const {sun,direction}=daylight(root,road,r.track)
+ const dome=sky(root,direction),ripples=water(root,r.track,texture)
  streetscape(root,road,r.track,texture);city(root,road,r.track)
  renderer.shadowMap.needsUpdate=true
  const cars=r.players.map(p=>kart(root,p.look))
- const police=policeCar(root,batch,shadow,sign)
+ const police=policeCar(root,batch,vehicleShade,sign)
  const mirror=new T.PerspectiveCamera(29,3.5,.16,110)
  const mirrorBox=document.getElementById('mirror')
  let mirrorRect
@@ -452,6 +448,7 @@ export function scene(canvas,r,me){
  car.visible=!p.left&&!p.time&&(p.i===me||(!blocksView&&car.position.distanceTo(camera.position)>5.95))
  const yaw=p.crash?(p.damage==='water'?1.32-p.crash:.72-p.crash)*3*Math.sign(p.x):p.drift?p.steer*.6:p.steer*.16-(p.slide||0)*.017
  car.rotation.set(q.slope,-q.h-yaw,-p.steer*.054,'YXZ')
+ car.userData.shade(direction,q,yaw,p.crash&&p.damage==='water')
  if(p.i===me&&(p.drift||Math.abs(p.slide)>4||p.input&2)&&p.v>7&&Math.abs(lastSkid-p.s)>.65){
   lastSkid=p.s
   for(const side of [-1,1]){
@@ -488,6 +485,7 @@ export function scene(canvas,r,me){
   const pos=point(road,unit.s,unit.x)
   cop.position.set(pos.x,pos.y+.05,pos.z)
   cop.rotation.set(pos.slope,-pos.h,0,'YXZ')
+  cop.userData.shade(direction,pos)
   cop.visible=!(showMirror&&unit.s<self.s&&self.s-unit.s<12)
  }
  police.flash(now)
@@ -515,9 +513,9 @@ export function scene(canvas,r,me){
  }
  previous=()=>{
  root.traverse(o=>{
- if(o.isInstancedMesh){o.dispose();if(o===skidMarks)o.geometry.dispose()}
+ if(o.isInstancedMesh){o.dispose();if(o===skidMarks||o.userData.ownGeometry)o.geometry.dispose()}
  else if(o.geometry)o.geometry.dispose()
- if(o.material&&o.material!==matte){if(o.material.map&&o.material.map!==shade)o.material.map.dispose();o.material.dispose()}
+ if(o.material&&o.material!==matte&&o.material!==gloss){if(o.material.map)o.material.map.dispose();o.material.dispose()}
  })
  sun.shadow.dispose()
  }

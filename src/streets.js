@@ -4,7 +4,7 @@ import {reserved} from './stockholm.js'
 export const planters=Array.from({length:4},(_,j)=>[8+j*7,-11.2,1.56,1.56])
 export const plazaTrees=Array.from({length:4},(_,j)=>[j*10-23,-14,.65,.65])
 export const bollards=Array.from({length:16},(_,j)=>[7+j*14,-13.46,.65,.65])
-export const isBridge=(k,i)=>k===5&&(i<220||i>480&&i<805)||k===2&&i>=878&&i<936
+export const isBridge=(k,i)=>k===5&&(i<164||i>=504&&i<708)||k===2&&i>=878&&i<936
 const junctions=[
  [42,188,336,448,586],[80,176,302,466,590],[98,268,416,566,704,826],
  [84,198,332,464,634,760],[70,194,336,466,588,712],[252,386,452,834,932,1022]
@@ -20,10 +20,11 @@ export function streetPlan(r,k){
   const bridge=isBridge(k,i),junction=r.junctions.find(s=>Math.abs(s-i)<=7)
   const narrow=k===1?Math.max(0,Math.min(1,(i-205)/50,(565-i)/50)):0
   const width=[6.25,5.9,5.65,6.42,5.95,6.65][k]-narrow*1.72
-  const quay=(k===1||k===3)&&(i<len*(k===1?.37:.55)||i>len-75)
+  // The water lies to the right on Söder Mälarstrand and to the left on Skeppsbron.
+  const quay=(k===1||k===3)&&(i<(k===1?202:277)||i>len-75)?-1:k===5&&i>=165&&i<432?1:0
   const limit=bridge?8.8:15
   const edge={kind:bridge?'water':'out',x:limit}
-  return {width,bridge,quay,junction,narrow,left:quay?{kind:'water',x:14.5}:edge,right:edge}
+  return {width,bridge,quay,junction,narrow,left:quay===-1?{kind:'water',x:14.5}:edge,right:quay===1?{kind:'water',x:14.5}:edge}
  })
  r.blocks=[]
  // The renderer and simulation use the same roadside objects. Project each
@@ -51,7 +52,7 @@ export function streetPlan(r,k){
  }
  for(const side of [-1,1]){
   for(let i=0;i<len-5;i+=14){
-   const sea=side<0&&r.street[i].quay
+   const sea=side===r.street[i].quay
    const plaza=k===0&&(i<38||i>len-49)
    const corner=r.junctions.some(s=>nearest(i,s,len)<12)
    if(reserved(k,i,side)||corner||isBridge(k,i))continue
@@ -61,7 +62,7 @@ export function streetPlan(r,k){
     if(!add('house',i,dist*side,10,14.4))add('tree',i,12*side,.52,.52)
    }
    if(plaza)continue
-   if(!sea&&i%42===0&&st.narrow<.25)add('tree',i,(st.width+2)*side,.65,.65)
+   if(!sea&&!(k===2&&i===588)&&i%42===0&&st.narrow<.25)add('tree',i,(st.width+2)*side,.65,.65)
    else if(!sea&&i%42===14&&st.narrow<.2&&Math.abs(samples[i].turn)<.022)add('parked',i,(st.width+2.32)*side,2.1,4.7)
    else add('lamp',i,(st.width+1.68)*side,.3,.3)
   }
@@ -74,10 +75,10 @@ export function streetPlan(r,k){
  }
  // Landmark fronts, arch supports, the tram and quays.
  const fixed=[
- [...planters,...plazaTrees,[36,-9.5,.2,.2],[22,12.7,2.8,3],[511,16,15,16],[511,-16,15,16]],
- [[125,22,11,45],...[0,1,2,3,4,5,6].map(j=>[378+j*9,17,10,9])],
+ [...planters,...plazaTrees,[36,-9.5,.2,.2],[22,12.7,2.8,3],[550,16,15,16],[550,-16,15,16]],
+ [[587,22,11,45],...[0,1,2,3,4,5,6].map(j=>[378+j*9,17,10,9])],
  [[52,-12,4,4],[16,9.5,.4,.4]],
- [...bollards,[53,12.5,4,23],[836,24,17,28]],
+ [...bollards,[53,12.5,4,23],[266,24,17,28]],
  [[8,16,7,18],[158,-32,20,36]],
  []
  ][k]

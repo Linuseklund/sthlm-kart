@@ -35,7 +35,7 @@ export function policeCar(parent,batch,shadow,sign){
  const car=new T.Group(),b=batch(car,false)
  parent.add(car)
  vehicle(b,0xf5f6fa,true)
- b.add();shadow(car,4.6,6.6)
+ b.add();shadow(car,true)
  sign(car,'POLIS',1.57,.35,new T.Vector3(0,1.32,-2.42),Math.PI,'#154b9b')
  sign(car,'POLIS',1.62,.39,new T.Vector3(0,1.26,2.421),0,'#154b9b')
  const lamps=[]

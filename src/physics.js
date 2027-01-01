@@ -7,12 +7,12 @@ export const clamp=(n,a,b)=>Math.max(a,Math.min(b,n))
 export const mod=(a,n)=>(a%n+n)%n
 // Coordinates on the XZ plane. Increasing distance points toward -Z on the grid.
 export const tracks=[
- {name:'Stureplansrundan',desc:'Svampen · Humlegården',points:[[0,0],[0,-72],[32,-142],[90,-134],[103,-67],[154,-24],[148,44],[105,70],[45,101],[0,62]]},
- {name:'Gamla stan',desc:'Skeppsbron · Snabba kurvor',points:[[0,0],[0,-68],[23,-118],[87,-142],[147,-109],[161,-65],[117,-14],[130,44],[75,90],[14,70],[0,38]]},
- {name:'Södermalm',desc:'Slussen · Medborgarplatsen',points:[[0,0],[0,-95],[-36,-146],[3,-210],[66,-185],[85,-121],[158,-122],[211,-65],[180,-6],[108,-35],[96,50],[30,90],[0,48]]},
- {name:'Strandvägen',desc:'Nybrokajen · Långa rakor',points:[[0,0],[0,-100],[1,-220],[40,-268],[95,-237],[102,-173],[70,-108],[123,-35],[113,49],[42,92],[0,58]]},
- {name:'Vasastan',desc:'Odenplan · Stadsbiblioteket',points:[[0,0],[0,-90],[-5,-165],[45,-207],[139,-209],[181,-161],[143,-94],[98,-71],[135,-3],[107,58],[27,68],[0,38]]},
- {name:'Brovarvet',desc:'Centralbron · Västerbron',points:[[0,0],[0,-92],[2,-191],[36,-259],[128,-276],[222,-256],[249,-175],[250,-49],[241,65],[154,96],[86,69],[17,64]]}
+ {name:'Stureplansrundan',desc:'Svampen · Humlegården',points:[[0,0],[0,-72],[32,-142],[89,-136],[110,-72],[143,-28],[144,26],[80,63],[27,91],[-35,101],[-51,78],[-20,38]]},
+ {name:'Gamla stan',desc:'Skeppsbron · Snabba kurvor',points:[[0,0],[0,-65],[16,-131],[51,-156],[102,-151],[148,-104],[156,-59],[126,-26],[123,19],[152,56],[139,95],[60,101],[12,76]]},
+ {name:'Södermalm',desc:'Slussen · Medborgarplatsen',points:[[0,0],[0,-95],[-28,-153],[3,-210],[53,-194],[81,-118],[170,-100],[225,-79],[228,-14],[138,8],[91,14],[85,79],[31,93],[0,48]]},
+ {name:'Strandvägen',desc:'Nybroplan · Djurgårdsbron',points:[[0,0],[0,-101],[0,-206],[18,-282],[55,-304],[98,-292],[137,-250],[142,-173],[93,-139],[94,-61],[148,19],[109,87],[26,77],[0,48]]},
+ {name:'Vasastan',desc:'Odenplan · Stadsbiblioteket',points:[[0,0],[0,-90],[-5,-165],[26,-198],[98,-197],[166,-177],[164,-120],[121,-76],[106,-17],[142,40],[105,86],[23,68]]},
+ {name:'Brovarvet',desc:'Centralbron · Västerbron',points:[[0,0],[0,-85],[1,-141],[32,-181],[137,-188],[242,-206],[306,-199],[334,-163],[338,-52],[335,16],[296,50],[216,49],[122,32],[44,44],[11,35]]}
 ]
 function path(track,index){
  const points=track.points,n=points.length,verts=[]
@@ -34,7 +34,7 @@ function path(track,index){
   const a=verts[j],b=verts[j+1],f=(d-a.length)/(b.length-a.length),angle=2*Math.PI*s/len
   // The upper deck of Västerbron rises over Riddarfjärden.
   const x=a.x+(b.x-a.x)*f,z=a.z+(b.z-a.z)*f
-  const y=index===5?4+((x>205&&z> -245&&z<91)?13*Math.sin(Math.PI*(z+245)/336)**2:0):index===2?9*Math.sin(angle*2-.5)+3*Math.sin(angle*3):index===3?1.6*Math.sin(angle*3):1.1*Math.sin(angle*2)
+  const y=index===5?4+((x>310&&z> -181&&z<25)?13*Math.sin(Math.PI*(z+181)/206)**2:0):index===2?9*Math.sin(angle*2-.5)+3*Math.sin(angle*3):index===3?1.6*Math.sin(angle*3):1.1*Math.sin(angle*2)
   return {x,z,y}
  })
  samples.forEach((v,i)=>{

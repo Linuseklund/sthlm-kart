@@ -5,6 +5,9 @@ import {advance,driver,roads,ranking,laps} from './src/physics.js'
 import {dispatch,pursue} from './src/pursuit.js'
 import {openingPlaces,showOpening} from './src/places.js'
 import {planters,plazaTrees,bollards,streetAt} from './src/streets.js'
+import {Scene,Vector3} from 'three'
+import {daylight} from './src/light.js'
+import {courseMap,mapView,markerPositions} from './src/map.js'
 import {database} from './local-db.js'
 function server(){
  const db=database()
@@ -292,4 +295,28 @@ test('Landmark props cannot be driven through from the street',()=>{
    assert.ok(edge.x>=street.width)
   }
  }
+})
+test('Every lane, bridge and sidewalk stays within the sun shadow map',()=>{
+ for(const [k,road] of roads.entries()){
+  const {sun,direction}=daylight(new Scene(),road,k)
+  assert.ok(direction.y>.5)
+  const p=new Vector3()
+  for(const a of road.samples)for(const edge of [-18,18]){
+   p.set(a.x+edge*Math.cos(a.h),a.y,a.z+edge*Math.sin(a.h)).applyMatrix4(sun.shadow.matrix)
+   assert.ok(p.x>0&&p.x<1&&p.y>0&&p.y<1&&p.z>0&&p.z<1,road.name)
+  }
+  sun.shadow.dispose()
+ }
+})
+test('Start grid markers remain distinct and all map sizes follow the race geometry',()=>{
+ const drivers=[0,1,2,3].map(i=>driver('Ada',i,i))
+ for(const k of roads.keys()){
+  const maps=['menu','detail','race'].map(mode=>courseMap(k,mode,mode==='race'?drivers:[],0))
+  const line=maps[0].match(/polygon points="([^"]+)"/)[1]
+  assert.ok(maps.every(m=>m.includes(line)&&!m.includes('NaN')))
+  assert.match(maps[2],/id="bearing"/)
+  const dots=markerPositions(k,drivers),{scale}=mapView(k)
+  for(const a of dots)for(const b of dots)if(a!==b)assert.ok(Math.hypot(a.x-b.x,a.z-b.z)*scale>20)
+ }
+ assert.match(courseMap(5,'detail'),/Riddarfjärden/)
 })

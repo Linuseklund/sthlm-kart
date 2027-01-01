@@ -153,7 +153,7 @@ export function streetscape(parent,r,k,texture){
   }else if(!intersect&&!paving&&i%7<3)strip(i,-.074,.074,0xf4efd4,.021)
   for(const side of [-1,1]){
    const x=side*w,xx=side*b.width
-   const edge=a.bridge?8.8:a.quay&&side<0?14.5:18
+   const edge=a.bridge?8.8:a.quay===side?14.5:18
    if(edge===18){
     // Retain a continuous city block behind the curb, including side streets.
     const end=k===2?24:36

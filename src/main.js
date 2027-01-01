@@ -1,5 +1,6 @@
 import {dispatch} from './pursuit.js'
 import {openingPlaces,showOpening} from './places.js'
+import {courseMap,markerPositions} from './map.js'
 import {district} from './stockholm.js'
 import {route,inputs} from './session.js'
 import {roads,point,driver,advance,laps,clamp,ranking,clothes,colors,mod,deadline,tick,approaching} from './physics.js'
@@ -39,7 +40,7 @@ const esc=s=>s.replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
 const btn=(a,t,ic,cls='')=>`<button data-a="${a}" class="${cls}">${ic?icon(ic):''}<span>${t}</span></button>`
 const circle=(a,n,title,cls='')=>`<button class="circle ${cls}" data-a="${a}" aria-label="${title}" title="${title}">${icon(n)}</button>`
 const avatar=(i,select=false)=>`<${select?'button':'span'} style="--pos:${i%2*100}% ${Math.floor(i/2)*100}%" class="face ${select&&look===i?'active':''}" ${select?'data-a="look'+i+'" aria-pressed="'+(look===i)+'"':''} aria-label="${clothes[i]}" title="${clothes[i]}"></${select?'button':'span'}>`
-const heading=(t,a='home')=>`<div class="heading">${circle(a,'back','Tillbaka')}<h2>${t}</h2></div>`
+const heading=(t,a='home',extra='')=>`<div class="heading">${circle(a,'back','Tillbaka')}<h2>${t}</h2>${extra}</div>`
 const primary=(a,t,ic='flag')=>btn(a,t,ic,'primary')
 const time=t=>[Math.floor(t/60),Math.floor(t%60),Math.floor(t*100%100)].map(n=>String(n).padStart(2,'0')).join(':').replace(/:(\d\d)$/,',$1')
 const names=['Alva','Viggo','Elsa','Olle','Siv','Ture','Saga','Malte','Maja','Arvid','Freja','Tage']
@@ -74,15 +75,9 @@ function save(){
  name=name.trim()||names[look]
  try{localStorage.kartname=name;localStorage.kartlook=look}catch{}
 }
-function map(k,markers=false){
- const r=roads[k],xs=r.samples.map(a=>a.x),zs=r.samples.map(a=>a.z),x=Math.min(...xs),z=Math.min(...zs)
- const w=Math.max(...xs)-x,h=Math.max(...zs)-z,s=100/Math.max(w,h)
- const pts=r.samples.filter((_,i)=>i%4===0).map(p=>p.x.toFixed(1)+','+p.z.toFixed(1)).join(' ')
- return `<svg viewBox="${x-12/s} ${z-12/s} ${w+24/s} ${h+24/s}"><polygon fill="none" stroke="#061539" stroke-width="${markers?11/s:15/s}" points="${pts}"/><polygon fill="none" stroke="currentColor" stroke-width="${markers?6/s:8/s}" points="${pts}"/><circle fill="#ffda16" r="${7/s}"/>${markers?`<circle id="patrolDot" fill="#0055ff" stroke="white" r="${6/s}" stroke-width="${3/s}" display="none"/>`:""}${markers?race.players.map((p,i)=>`<circle id="dot${i}" fill="${colors[p.look]}" r="${(me===i?7:5)/s}" stroke="${me===i?'#ffeb52':'#fff'}" stroke-width="${2/s}"/>`).join(''):''}</svg>`
-}
 function choose(){
  screen='tracks'
- panel.innerHTML=heading('Välj bana',room?'leave':'home')+roads.map((r,i)=>`<button class="track ${track===i?'active':''}" data-a="track${i}">${map(i)}<div>${r.name}<span class="small">${r.desc}</span></div></button>`).join('')+primary('go',mode==='solo'?'Starta lopp':room?'Nytt lopp':'Skapa rum')
+ panel.innerHTML=heading('Välj bana',room?'leave':'home',btn('atlas','Visa karta',null,'atlasButton'))+roads.map((r,i)=>`<button class="track ${track===i?'active':''}" data-a="track${i}">${courseMap(i)}<div>${r.name}<span class="small">${r.desc}</span></div></button>`).join('')+primary('go',mode==='solo'?'Starta lopp':room?'Nytt lopp':'Skapa rum')
 }
 function join(){
  screen='join'
@@ -211,6 +206,11 @@ async function handle(a){
  document.querySelectorAll('.avatars button').forEach((el,i)=>{el.classList.toggle('active',i===look);el.setAttribute('aria-pressed',i===look)})
  }else if(a.startsWith('track')){track=+a.at(-1);choose()}
  else if(a==='dice')$('name').value=name=names[Math.floor(Math.random()*names.length)]
+ else if(a==='atlas'){
+  modal.innerHTML=circle('close','close','Stäng kartan','close')+
+   `<div class="atlas"><h2>${roads[track].name}</h2>${courseMap(track,'detail')}<p>${roads[track].len} m per varv · ${laps} varv</p></div>`
+  modal.showModal()
+ }
  else if(a==='help')info()
  else if(a==='close'){modal.close();paused=false;lastFrame=performance.now()}
  else if(a==='exit')info(true)
@@ -292,7 +292,7 @@ let frameId
 function begin(r){
  cancelAnimationFrame(frameId);release(false);race=r;screen='race';renderState=structuredClone(r.players)
  modal.close();document.body.classList.add('play');hud.hidden=false;nav()
- hud.innerHTML=`<div id="stats"></div><div id="clock"></div><div id="district"></div><div id="warning" hidden></div><div id="mirror" hidden><span id="chase"></span></div><div id="limit" hidden></div><div id="map">${map(track,true)}</div><div id="count"></div><div id="speed"><b id="kmh"></b> km/h</div><div id="boost" hidden></div>
+ hud.innerHTML=`<div id="stats"></div><div id="clock"></div><div id="district"></div><div id="warning" hidden></div><div id="mirror" hidden><span id="chase"></span></div><div id="limit" hidden></div><div id="map">${courseMap(track,'race',race.players,me)}</div><div id="count"></div><div id="speed"><b id="kmh"></b> km/h</div><div id="boost" hidden></div>
  ${r.players.map((p,i)=>`<div id="tag${i}" hidden class="tag">${esc(p.name)}</div>`).join('')}
  <div id="controls"><div class="pad"><button aria-label="Vänster" data-key="4">${icon('back')}</button><button aria-label="Höger" data-key="8">${icon('right')}</button></div><div class="pad"><button class="brake" data-key="2">Broms</button><button class="gas" data-key="1">Gas</button></div></div>
  <div id="keys">← → Styr &nbsp; ↑ Gas &nbsp; ↓ Broms</div>`
@@ -314,15 +314,18 @@ function frame(now){
  const b=renderState[i],k=room?1-Math.exp(-dt*17):1
  const x=b.x+(a.x-b.x)*k,s=b.s+(a.s-b.s)*k
  Object.assign(b,a,{s,x})
- const v=point(road,s),dot=$('dot'+i)
- dot.setAttribute('cx',v.x);dot.setAttribute('cy',v.z);dot.style.display=a.left?'none':''
+ })
+ markerPositions(track,renderState).forEach((v,i)=>{
+ const dot=$('dot'+i)
+ dot.setAttribute('cx',v.x);dot.setAttribute('cy',v.z);dot.style.display=renderState[i].left?'none':''
+ if(i===me)$('bearing').setAttribute('transform',`translate(${v.x} ${v.z}) rotate(${v.h*180/Math.PI})`)
  })
  const {unit,notice}=race.patrol||{}
  const gap=unit?Math.abs(unit.s-p.s):Infinity
  const dot=$('patrolDot')
  dot.setAttribute('display',unit?'inline':'none')
  if(unit){
-  const pos=point(road,unit.s)
+  const pos=point(road,unit.s,unit.x)
   dot.setAttribute('cx',pos.x);dot.setAttribute('cy',pos.z)
   if(unit.target===me)$('chase').textContent='POLIS · '+Math.round(gap)+' m'
  }

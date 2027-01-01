@@ -23,6 +23,8 @@ I både sololopp och privata rum kan en polisbil börja jaga en snabb förare. D
 | Vasastan | Odenplan, Gustav Vasa kyrka, Stadsbiblioteket |
 | Brovarvet | Centralbron, Riddarholmen, Västerbron, Stadshuset |
 
+Vid banvalet öppnar **Visa karta** en karta med norr uppåt, startflagga och färdriktning. Gator och kajer är förenklade för de korta varven. I loppet visar minikartan spelarna, körriktningen och eventuell polis.
+
 ## Kör på eget nätverk
 
 Installera Node.js 24. Kör `npm ci` och `npm run dev` i projektmappen. Öppna den utskrivna adressen för datorns lokala nätverk (t.ex. http://192.168.1.20:3000) på mobilerna som är anslutna till samma wifi. Spelet behöver en modern webbläsare med WebGL 2. Den lokala servern sparar rum i minnet och fungerar utan internet när beroendena installerats.

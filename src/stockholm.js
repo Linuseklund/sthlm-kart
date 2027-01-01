@@ -1,22 +1,22 @@
 // The routes are condensed into circuits. All landmarks use their own local frame.
 export const districts=[
- [[0,'Stureplan'],[60,'Humlegården'],[179,'Östermalmstorg'],[346,'Biblioteksgatan'],[466,'Kungsgatan'],[612,'Stureplan']],
- [[0,'Skeppsbron'],[127,'Slottsbacken'],[238,'Storkyrkan'],[368,'Stortorget'],[486,'Järntorget'],[582,'Skeppsbron']],
- [[0,'Slussen'],[93,'Katarinavägen'],[256,'Fjällgatan'],[485,'Mosebacke'],[544,'Medborgarplatsen'],[688,'Götgatan'],[853,'Slussen']],
- [[0,'Strandvägen'],[196,'Djurgårdsbron'],[311,'Diplomatstaden'],[459,'Narvavägen'],[640,'Östermalm'],[780,'Nybroplan']],
- [[0,'Odenplan'],[74,'Odengatan'],[150,'Stadsbiblioteket'],[235,'Sveavägen'],[407,'Surbrunnsgatan'],[626,'Norrtullsgatan'],[776,'Odenplan']],
- [[0,'Centralbron'],[78,'Riddarholmen'],[219,'Söder Mälarstrand'],[421,'Hornstull'],[482,'Västerbron'],[795,'Rålambshovsparken'],[890,'Norr Mälarstrand'],[962,'Stadshuset'],[1076,'Centralbron']]
+ [[0,'Stureplan'],[60,'Humlegården'],[224,'Östermalmstorg'],[367,'Norrmalmstorg'],[456,'Biblioteksgatan'],[540,'Kungsgatan'],[682,'Stureplan']],
+ [[0,'Skeppsbron'],[163,'Järntorget'],[262,'Västerlånggatan'],[368,'Stortorget'],[453,'Storkyrkan'],[543,'Slottsbacken'],[674,'Skeppsbron']],
+ [[0,'Slussen'],[93,'Katarinavägen'],[170,'Fjällgatan'],[335,'Mosebacke'],[544,'Medborgarplatsen'],[625,'Götgatan'],[853,'Slussen']],
+ [[0,'Strandvägen'],[226,'Nybroplan'],[346,'Sibyllegatan'],[454,'Östermalm'],[670,'Narvavägen'],[823,'Diplomatstaden'],[934,'Djurgårdsbron']],
+ [[0,'Odenplan'],[74,'Odengatan'],[150,'Stadsbiblioteket'],[202,'Sveavägen'],[344,'Rådmansgatan'],[512,'Drottninggatan'],[628,'Observatorielunden'],[781,'Odenplan']],
+ [[0,'Centralbron'],[78,'Riddarholmen'],[163,'Söder Mälarstrand'],[421,'Hornstull'],[508,'Västerbron'],[705,'Rålambshovsparken'],[785,'Norr Mälarstrand'],[934,'Stadshuset'],[1054,'Centralbron']]
 ]
 export function district(k,s){
  return districts[k].findLast(a=>a[0]<=s)?.[1]||districts[k][0][1]
 }
 export function reserved(k,s,side){
- return k===0&&(s>=470&&s<=564||s<=166&&side>0)
- ||k===1&&(s>=365&&s<=444&&side>0||s>=98&&s<=158&&side>0)
+ return k===0&&(s>=510&&s<=586||s<=166&&side>0)
+ ||k===1&&(s>=365&&s<=444&&side>0||s>=543&&s<=629&&side>0)
  ||k===2&&(s<99||s>866||s>542&&s<=628&&side<0)
- ||k===5&&(s<224||s>476&&s<813||s>=848&&side>0)
- ||k===4&&(s<=64||s>=795||s>=114&&s<=196&&side<0)
- ||k===3&&(side>0&&(s>=770||s<=95))
+ ||k===5&&(s<168||s>482&&s<736||s>=751&&side>0)
+ ||k===4&&(s<=64||s>=770||s>=114&&s<=196&&side<0)
+ ||k===3&&(side>0&&(s>=221&&s<=306||s<=110))
 }
 export function stockholm(k,{box,ball,cyl,cone,cap,roof,origin,place,sign,flag,tree,round,front}){
  const steel=0x203448,brass=0xffc336,cream=0xffebc3,stone=0xc6b098,blue=0x1464b0,white=0xfffcf1,red=0xbe4130,copper=0x38847c
@@ -51,7 +51,7 @@ export function stockholm(k,{box,ball,cyl,cone,cap,roof,origin,place,sign,flag,t
  if(k===0){
   metro(36,-1)
   // Two stepped Kungstornen, framing the overpass on Kungsgatan.
-  place(511,0)
+  place(550,0)
   for(const side of [-1,1]){
    const x=side*16
    for(let j=0;j<3;j++){
@@ -68,8 +68,8 @@ export function stockholm(k,{box,ball,cyl,cone,cap,roof,origin,place,sign,flag,t
  }
  if(k===1||k===5){
   // Brick City Hall, open belfry and three gilded crowns across the water.
-  if(k===1)origin(-29,-3.6,-135,.38)
-  else origin(118,-3.6,43,Math.PI)
+  if(k===1)origin(257,-3.6,149,2.4)
+  else origin(101,-3.6,-9,Math.PI)
   const brick=0xa44932
   if(k===5){
    // Waterfront garden and the continuation of Norr Mälarstrand.
@@ -120,7 +120,7 @@ export function stockholm(k,{box,ball,cyl,cone,cap,roof,origin,place,sign,flag,t
   }
  }
  if(k===1){
-  place(125,22,-Math.PI/2)
+  place(587,22,-Math.PI/2)
   box(0xd99860,0,10,0,51,23,11)
   windows(16,5,5.55,5,3)
   for(const x of [-21,0,21]){box(cream,x,10,6,.95,21,1);flag(x,21,0)}
@@ -200,8 +200,27 @@ export function stockholm(k,{box,ball,cyl,cone,cap,roof,origin,place,sign,flag,t
   }
  }
  if(k===3){
+  // The green iron span and paired lanterns of Djurgårdsbron.
+  origin(-43,-1.34,48)
+  box(stone,0,-.52,0,60,1.02,9.3)
+  for(const z of [-4.6,4.6]){
+   box(copper,0,.98,z,60,.18,.18)
+   box(copper,0,-.32,z,60,.68,.28)
+   for(let x=-30;x<=30;x+=1.2)box(copper,x,.5,z,.1,1,.12)
+   for(const x of [-26,-11,11,26]){
+    box(stone,x,.35,z,1.38,1.6,1.38)
+    cyl(steel,x,2.38,z,.28,4.12,.28)
+    box(steel,x,4.17,z,2.54,.18,.24)
+    for(const d of [-1,1])ball(cream,x+d,4.71,z,.79,1.1,.79)
+   }
+  }
+  for(let j=0;j<7;j++){
+   origin(-91,-1.5,26+j*13)
+   ball(0x68884c,0,-1.78,0,49,6.42,32)
+   tree()
+  }
   // Dramaten at Nybroplan, marble columns, bronze sculptures and gold frieze.
-  place(836,24,-1.73)
+  place(266,24,-1.59)
   box(cream,0,9,0,39,20,16)
   for(let j=0;j<6;j++)box(stone,0,j*.24,9.6-j*.31,36,.26,6)
   for(const x of [-14,-10,-6,-2,2,6,10,14]){
@@ -373,16 +392,22 @@ export function stockholm(k,{box,ball,cyl,cone,cap,roof,origin,place,sign,flag,t
  if(k===5){
   const green=0x307467
   // Leave the curved approach to Stadshuset clear on both sides.
-  origin(143,-3.6,112,Math.PI)
+  origin(143,-3.6,64,Math.PI)
   box(stone,0,-1,0,124,3.8,56)
   for(let j=0;j<7;j++){
-   place(865+j*14,-31,Math.PI/2)
+   place(818+j*14,-31,Math.PI/2)
    box(0xe4b16a,0,6,0,14.4,21,10)
    front(14.4,16.5,5.08,j)
    roof(steel,0,18,0,20,3.2,14)
   }
+  // The park wraps around the north end of Västerbron.
+  for(let i=0;i<8;i++){
+   origin(303+i*12,-1.7,37+Math.cos(i)*8)
+   ball(0x688948,0,0,0,34,8.5,53)
+   if(i>=5)tree()
+  }
   // Centralbron, parallel rail viaduct and a commuter train.
-  for(let s=0;s<214;s+=4){
+  for(let s=0;s<160;s+=4){
    place(s,16,0,true)
    box(stone,0,-.8,0,9,1.58,4.55)
    for(const side of [-1,1]){
@@ -400,7 +425,7 @@ export function stockholm(k,{box,ball,cyl,cone,cap,roof,origin,place,sign,flag,t
    }
   }
   // Bridge decks with an open edge and lamp posts.
-  for(const [from,to] of [[0,214],[490,795]]){
+  for(const [from,to] of [[0,164],[504,708]]){
    for(let s=from;s<to;s+=3){
     place(s,0,0,true)
     box(stone,0,-.72,0,18,1.26,3.62)
@@ -414,18 +439,18 @@ export function stockholm(k,{box,ball,cyl,cone,cap,roof,origin,place,sign,flag,t
    }
   }
   // Green steel arches under the deck and their concrete footings.
-  for(let s=510;s<=780;s+=3){
-   const f=((s-510)%135)/135
+  for(let s=516;s<=696;s+=3){
+   const f=((s-516)%90)/90
    const arch=1+11*(2*f-1)**2
    place(s)
    for(const x of [-7,7]){
     box(green,x,-1.34-arch,0,1.54,1.58,3.76)
     box(green,x,-1-arch/2,0,.74,arch,.63)
    }
-   if(f===0)box(stone,0,-11,0,18,22,6)
+   if(f===0)box(stone,0,-12,0,18,22,6)
   }
   // Riddarholmen and the openwork iron spire across the tracks.
-  origin(57,-3.6,-104,-1.15)
+  origin(51,-3.6,-79,-1.15)
   box(stone,0,2,0,85,5,45)
   box(0xb46542,0,13,0,44,19,15)
   roof(steel,0,25,0,59,8,21)
@@ -455,15 +480,31 @@ export function stockholm(k,{box,ball,cyl,cone,cap,roof,origin,place,sign,flag,t
   }
   ball(brass,-12,64,0,1.25,1.25,1.25)
 
+  // The wooded strip of Långholmen below Västerbron and the smaller islet
+  // of Reimersholme to the south. The deck clears both tree lines.
+  for(let j=0;j<12;j++){
+   const x=263+j*12,z=-139+Math.sin(j*.37)*9+j*2
+   origin(x,-2.61,z)
+   ball(0x718e46,0,.46,0,39,5.17,33)
+   if(Math.abs(x-338)>21)tree()
+  }
+  origin(218,-2.7,-144)
+  ball(0x72954b,0,.45,0,80,5.21,21)
+  for(const x of [-18,0,18]){
+   box(0xc87b54,x,4,0,13,6,9)
+   roof(steel,x,7.61,0,18,3.8,13)
+   for(let i=-2;i<=2;i++)box(cream,x+i*2.35,4.75,-4.57,1.37,2,.22)
+   for(let i=-2;i<=2;i++)box(cream,x+i*2.35,4.75,4.57,1.37,2,.22)
+  }
   // Low ferry and islands visible on the descent from Västerbron.
-  origin(197,-3.4,29,-1.09)
+  origin(202,-3.4,-45,-1.09)
   cap(steel,0,.57,0,10,3.23,34)
   box(white,0,3.41,0,8,4,25)
   for(let j=-5;j<=5;j++)box(steel,0,4,j*2,8.15,1.22,1.39)
   cyl(brass,0,7,0,2.44,4,2.44);cyl(steel,0,8.68,0,2.52,1,2.52)
   flag(0,4,11)
   for(let j=0;j<13;j++){
-   origin(344,0,-240+j*24)
+   origin(416,0,-240+j*24)
    ball(0x608946,0,-1,0,73,14,42)
    tree()
   }
