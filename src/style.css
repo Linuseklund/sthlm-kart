@@ -228,3 +228,28 @@ button{font-size:16px;min-height:36px;border-radius:10px}.primary{min-height:43p
 #map svg{border-radius:15px}
 #map .source{pointer-events:none;position:absolute;top:100%;right:0;margin:3px 0 0;padding:1px 4px;line-height:1.15;background:#071733d4;border-radius:4px;font-size:10px;color:white;text-decoration:none}
 @media (max-height:530px) and (orientation:landscape){.atlas .source{grid-column:2}.atlas svg{grid-row:1/4}}
+.steeringChoice{display:flex;align-items:center;justify-content:space-between;gap:4px;margin:0 0 16px;font-size:17px}
+.steeringChoice>div{display:flex;background:#071735;border-radius:12px;border:1px solid #395e99;padding:2px}
+.steeringChoice button{font-size:16px;gap:5px;border:none;min-height:37px;box-shadow:none;background:none;border-radius:9px;color:#cadfff;padding:0 12px}
+.steeringChoice button[aria-pressed=true]{color:#102452;background:var(--sun)}
+.steeringChoice [data-a=arrows] svg+svg{margin-left:-13px}
+#stick{position:relative;display:flex;align-items:center;justify-content:space-between;border-radius:50px;width:clamp(134px,39vw,210px);max-width:43vw;height:70px;padding:0 5px}
+#stick>svg.icon{width:26px;height:26px}
+#stick span{position:absolute;left:50%;display:grid;place-items:center;width:54px;height:54px;transform:translateX(calc(-50% + var(--shift,0px)));border-radius:50%;background:var(--sun);color:#091937;box-shadow:0 3px 4px #04163399}
+#stick span svg.icon{width:34px;height:34px}
+@media(pointer:fine) and (min-width:1000px){.steeringChoice{display:none}}
+@media(max-width:355px),(orientation:landscape) and (max-height:530px){
+ .steeringChoice{margin-bottom:10px;font-size:16px}.steeringChoice button{min-height:33px;padding:0 8px}
+ .avatars{margin-bottom:10px}
+}
+@media(orientation:landscape) and (max-width:620px){
+ #stick{width:min(35vw,176px)}
+ #speed{bottom:111px;font-size:14px;padding:2px 8px}
+ #speed b{font-size:21px}
+}
+@media(orientation:landscape) and (max-height:430px){
+ #stack:has(.steeringChoice) #logo{display:none}
+}
+@media(orientation:portrait) and (max-height:760px){
+ #stack:has(.steeringChoice){gap:clamp(12px,calc(100dvh - 640px),70px)}
+}

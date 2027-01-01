@@ -8,7 +8,7 @@ Svenskt arkadracingspel för 1–4 personer. Välj förarnamn och en av fyra fol
 
 **Skapa lopp** öppnar banval och sedan ett rum. Dela inbjudan eller ge kompisarna den fem tecken långa rumskoden. Varje spelare använder sin egen telefon. På startsidan väljer de **Gå med**, eller rumsknappen om de har öppnat en inbjudningslänk. Värden startar när alla är med.
 
-Gasa på rakorna och släpp gasen eller bromsa inför kurvorna. Styr med pilarna. Dra tummen mellan knapparna för att växla. Håll gasen inne och styr in i en kurva i fart för att drifta. Släpp styrningen när indikatorn blir gul och håll kvar gasen för att få boost. När du släpper gasen avbryts boosten och bilen rullar tills den stannar. På tangentbord används WASD eller piltangenterna. Övriga får upp till 45 sekunder på sig efter vinnaren, 75 sekunder på Brovarvet. Tidsgränsen är sex minuter, på Brovarvet drygt åtta minuter.
+Gasa på rakorna och släpp gasen eller bromsa inför kurvorna. Välj Pilar eller Spak på startsidan. Du kan även byta i menyn under ett lopp. Dra tummen mellan pilarna för att växla riktning. Med spaken ger små rörelser i sidled mjuka svängar och ytterlägena fullt rattutslag. Håll gasen inne och styr bestämt in i en kurva i fart för att drifta. Styr emot kort för att räta upp bilen utan att förlora laddningen. Släpp styrningen när indikatorn blir gul och håll kvar gasen för att få boost. När du släpper gasen avbryts boosten och bilen rullar tills den stannar. På tangentbord används WASD eller piltangenterna. Övriga får upp till 45 sekunder på sig efter vinnaren, 75 sekunder på Brovarvet. Tidsgränsen är sex minuter, på Brovarvet drygt åtta minuter.
 
 Toppfarten är ungefär 184 km/h och med boost kan du nå 220 km/h. Går du in i en kurva för fort kan bilen börja sladda. Släpp gasen och styr tillbaka mot körbanan. Det finns inga sargkanter. Trottoaren bromsar bilen och du kan krocka med fasader, träd, stolpar och parkerade bilar. Efter en krasch ställs bilen tillbaka på gatan.
 
@@ -53,7 +53,7 @@ Installera Node.js 24. Kör `npm ci` och `npm run dev` i projektmappen. Öppna d
 
 ## Teknik och test
 
-`npm test` testar fysik, målgång, rum, styrning, omspel och solo med simulerade klienter. `npm run build` bygger Worker-modulen med inbäddade resurser i dist/server. D1-bindningen DB använder migreringen i drizzle/. Servern räknar på gemensamma positioner och tider, och varje klient uppskattar rörelser mellan uppdateringar. Fysiken räknas i steg om 1/60 s. Inaktiva rum förfaller efter en timme och rensas när nya rum skapas. Förarnamn och vald dräkt sparas på enheten. Spelarens rumsnyckel lagras separat i flikens sessionStorage för återanslutning efter omladdning. Spelare utan kontakt i 30 sekunder kan förlora sin plats.
+`npm test` testar fysik, målgång, rum, styrning, omspel och solo med simulerade klienter. `npm run build` bygger Worker-modulen med inbäddade resurser i dist/server. D1-bindningen DB använder migreringen i drizzle/. Servern räknar på gemensamma positioner och tider, och varje klient uppskattar rörelser mellan uppdateringar. Fysiken räknas i steg om 1/60 s. Inaktiva rum förfaller efter en timme och rensas när nya rum skapas. Förarnamn, styrning och vald dräkt sparas på enheten. Spelarens rumsnyckel lagras separat i flikens sessionStorage för återanslutning efter omladdning. Spelare utan kontakt i 30 sekunder kan förlora sin plats.
 
 ## Mobilikon och offlinekörning
 

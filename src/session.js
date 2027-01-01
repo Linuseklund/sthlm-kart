@@ -7,7 +7,7 @@ export function route(screen,previous,next,race){
 }
 export function inputs(){
  const held=new Map(),edges=[]
- let value=0,serial=0
+ let value=0,serial=0,sent=0
  function set(key,bit){
   if(bit)held.set(key,bit)
   else held.delete(key)
@@ -15,13 +15,28 @@ export function inputs(){
   for(const bit of held.values())next|=bit
   if(next===value)return false
   value=next
-  edges.push({seq:++serial,time:performance.now(),value})
+  // Sample the latest magnitude without queuing a delay for every pixel.
+  const prev=edges.at(-1)
+  if(prev&&prev.seq>sent&&(prev.value&15)===(value&15)){prev.value=value;prev.seq=++serial}
+  else edges.push({seq:++serial,time:performance.now(),value})
   if(edges.length>8)edges.shift()
   return true
  }
  return {set,read:()=>value,has:bit=>[...held.values()].includes(bit),reset(){held.clear();value=0;edges.length=0},
  release(){held.clear();return set(-1,0)},
- packet(){return {serial,input:value,changes:edges.map(e=>[Math.round(e.time-edges[0].time),e.value])}},
+ packet(){sent=serial;return {serial,input:value,changes:edges.map(e=>[Math.round(e.time-edges[0].time),e.value])}},
  ack(seq){while(edges.length&&edges[0].seq<=seq)edges.shift()},
  pending:()=>edges.length>0}
+}
+
+// Low four bits stay compatible with digital buttons. Extra bits encode
+// one of 31 levels of steering magnitude, with a quiet zone at the centre.
+export const inputMask=0x1ff
+export function stickInput(x){
+ const level=Math.round(31*Math.min(1,Math.max(0,(Math.abs(x)-.09)/.91))**1.25)
+ return level?(level<<4)|(x<0?4:8):0
+}
+export function steering(input){
+ const direction=Number(!!(input&8))-Number(!!(input&4))
+ return direction*(((input>>4)&31)||31)/31
 }

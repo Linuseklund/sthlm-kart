@@ -2,8 +2,8 @@ import {dispatch} from './pursuit.js'
 import {openingPlaces,showOpening} from './places.js'
 import {courseMap,markerPositions} from './map.js'
 import {district} from './stockholm.js'
-import {route,inputs} from './session.js'
-import {roads,point,driver,advance,clamp,ranking,clothes,colors,mod,deadline,tick,approaching} from './physics.js'
+import {route,inputs,stickInput} from './session.js'
+import {roads,point,driver,advance,clamp,ranking,clothes,colors,mod,deadline,tick,approaching,driftReady} from './physics.js'
 import {scene} from './scene.js'
 import {sound} from './sound.js'
 const $=id=>document.getElementById(id)
@@ -46,6 +46,15 @@ const attribution='<a class="source" href="https://www.openstreetmap.org/copyrig
 const time=t=>[Math.floor(t/60),Math.floor(t%60),Math.floor(t*100%100)].map(n=>String(n).padStart(2,'0')).join(':').replace(/:(\d\d)$/,',$1')
 const names=['Alva','Viggo','Elsa','Olle','Siv','Ture','Saga','Malte','Maja','Arvid','Freja','Tage']
 let name='',look=0,track=0,mode,screen='home',room,key,world,race,me=0,request=0,timer,toastTimer,offset=0,simTime=0,renderState=[],lastFrame=0,paused=false,waiting=false,syncing=false,lastCount,invite=/^#RUM=([A-HJ-NP-Z2-9]{5})$/.exec(location.hash.toUpperCase())?.[1]||''
+let stick=false
+try{stick=localStorage.kartSteering==='stick'}catch{}
+const steeringChoice=()=>`<div class="steeringChoice" role="group" aria-label="Styrning"><span>Styrning</span><div>
+ <button data-a="arrows" aria-pressed="${!stick}">${icon('back')}${icon('right')} Pilar</button>
+ <button data-a="stick" aria-pressed="${stick}">${icon('wheel')} Spak</button>
+</div></div>`
+const steeringPad=()=>stick?
+ `<button id="stick" data-key="0" aria-label="Dra åt vänster eller höger för att styra">${icon('back')}<span>${icon('wheel')}</span>${icon('right')}</button>`:
+ `<button aria-label="Vänster" data-key="4">${icon('back')}</button><button aria-label="Höger" data-key="8">${icon('right')}</button>`
 try{name=localStorage.kartname||'';look=Number(localStorage.kartlook)||0}catch{}
 function toast(t){
  $('toast').hidden=false;$('toast').textContent=t;clearTimeout(toastTimer)
@@ -67,6 +76,7 @@ function home(){
  panel.innerHTML=`<label for="name">Förarnamn</label><div class="field">${icon('person')}<input maxlength="14" id="name" autocomplete="off" placeholder="Skriv ditt namn" value="${esc(name)}"><button data-a="dice" aria-label="Slumpa namn" title="Slumpa namn">${icon('dice')}</button></div>
  <div class="label">Folkdräkt<strong id="region">${clothes[look]}</strong></div>
  <div class="avatars">${clothes.map((_,i)=>avatar(i,true)).join('')}</div>
+ ${steeringChoice()}
  ${invite?primary('join','Rum '+invite,'users'):primary('host','Skapa lopp')}<div class="row">${invite?btn('host','Skapa lopp','flag'):btn('join','Gå med','users')}${btn('solo','Kör solo','wheel')}</div>
  ${installed()?'':btn('install','Lägg på hemskärmen','install','install')}`
  $('name').oninput=e=>name=e.target.value
@@ -105,7 +115,7 @@ function results(){
 }
 function info(exit=false){
  release();if(race&&!room){paused=true;sound.stop()}
- modal.innerHTML=circle('close','close','Stäng','close')+(exit?`<h2>Lämna loppet?</h2><p>${room?'De andra förarna kan fortsätta tävla.':'Din tid i det här loppet försvinner.'}</p><div class="row">${btn('leave','Lämna','exit')}${btn('close','Fortsätt')}</div>`:`<h2>Så spelar du</h2><p>Välj namn och folkdräkt. Skapa ett lopp och dela koden med upp till tre vänner, eller kör solo mot tre datorförare.</p><p><b>Styr</b> med pilarna. Släpp gasen före skarpa kurvor. Du kan preja andra förare, köra av vägen och krocka med hus.</p><p><b>Drifta</b> genom att hålla in Gas och styra in i kurvan i fart. När mätaren är gul släpper du styrningen men fortsätter gasa för att få en boost.</p><p><b>Blåljus?</b> Håll undan tills polisen ger upp. Om den hinner ikapp och nuddar dig tappar du fart.</p><p><b>På dator</b> använder du piltangenterna eller WASD.</p><p>Först över mål efter sista varvet vinner dalahästen.</p>${primary('close','Jag fattar!','wheel')}`)
+ modal.innerHTML=circle('close','close','Stäng','close')+(exit?`<h2>Lämna loppet?</h2><p>${room?'De andra förarna kan fortsätta tävla.':'Din tid i det här loppet försvinner.'}</p>${race?steeringChoice():''}<div class="row">${btn('leave','Lämna','exit')}${btn('close','Fortsätt')}</div>`:`<h2>Så spelar du</h2><p>Välj namn och folkdräkt. Skapa ett lopp och dela koden med upp till tre vänner, eller kör solo mot tre datorförare.</p><p><b>Styr</b> med pilarna eller dra spaken i sidled. Ju längre du drar, desto mer svänger du. Släpp gasen eller bromsa före skarpa kurvor. Du kan preja andra förare, köra av vägen och krocka med hus.</p><p><b>Drifta</b> genom att hålla in Gas och svänga rejält in i kurvan i fart. Du kan styra emot kort för att räta upp bilen. När texten blir gul släpper du styrningen och fortsätter gasa för att få boost.</p><p><b>Blåljus?</b> Håll undan tills polisen ger upp. Om den hinner ikapp och nuddar dig tappar du fart.</p><p><b>På dator</b> använder du piltangenterna eller WASD.</p><p>Först över mål efter sista varvet vinner dalahästen.</p>${primary('close','Jag fattar!','wheel')}`)
  modal.showModal()
 }
 modal.oncancel=e=>{e.preventDefault();if(screen!=='results')handle('close')}
@@ -202,6 +212,13 @@ async function handle(a){
  }
  if(a==='sound'){sound.toggle();nav();return}
  sound.tap()
+ if(a==='stick'||a==='arrows'){
+  stick=a==='stick'
+  try{localStorage.kartSteering=a}catch{}
+  for(const button of document.querySelectorAll('.steeringChoice button'))button.setAttribute('aria-pressed',button.dataset.a===a)
+  if(race)$('steering').innerHTML=steeringPad()
+  return
+ }
  if(a.startsWith('look')){
  look=+a.at(-1);$('region').textContent=clothes[look]
  document.querySelectorAll('.avatars button').forEach((el,i)=>{el.classList.toggle('active',i===look);el.setAttribute('aria-pressed',i===look)})
@@ -241,12 +258,24 @@ async function handle(a){
 document.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(el)handle(el.dataset.a)})
 const keys={ArrowUp:1,KeyW:1,ArrowDown:2,KeyS:2,ArrowLeft:4,KeyA:4,ArrowRight:8,KeyD:8}
 const controls=inputs(),touchPads=new Map(),input=controls.read
+let stickPointer=null
+function moveStick(e){
+ const pad=$('stick'),rect=pad.getBoundingClientRect()
+ const travel=rect.width/2-29
+ const x=clamp((e.clientX-rect.left-rect.width/2)/travel,-1,1)
+ pad.style.setProperty('--shift',x*travel+'px')
+ if(controls.set(e.pointerId,stickInput(x)))changed()
+}
+function resetStick(){
+ if(stickPointer!==null)$('stick')?.style.removeProperty('--shift')
+ stickPointer=null
+}
 function changed(){
  for(const button of hud.querySelectorAll('[data-key]'))button.classList.toggle('on',controls.has(+button.dataset.key))
  if(room?.stage==='race'&&screen==='race'&&!syncing)schedule(0)
 }
 function release(notify=true){
- touchPads.clear()
+ resetStick();touchPads.clear()
  if(notify){if(controls.release())changed()}
  else controls.reset()
 }
@@ -264,16 +293,22 @@ window.onkeyup=e=>{if(controls.set(e.code,0))changed()}
 hud.onpointerdown=e=>{
  const b=e.target.closest('[data-key]')
  if(b){e.preventDefault();sound.unlock();b.setPointerCapture(e.pointerId)
+ if(b.id==='stick'){
+  if(stickPointer===null){stickPointer=e.pointerId;moveStick(e)}
+  return
+ }
  touchPads.set(e.pointerId,b.closest('.pad'))
  if(controls.set(e.pointerId,+b.dataset.key))changed()}
 }
 hud.onpointermove=e=>{
+ if(e.pointerId===stickPointer)return moveStick(e)
  const pad=touchPads.get(e.pointerId)
  if(!pad)return
  const b=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-key]')
  if(controls.set(e.pointerId,b&&pad.contains(b)?+b.dataset.key:0))changed()
 }
 hud.onlostpointercapture=hud.onpointerup=hud.onpointercancel=e=>{
+ if(e.pointerId===stickPointer)resetStick()
  touchPads.delete(e.pointerId)
  if(controls.set(e.pointerId,0))changed()
 }
@@ -295,7 +330,7 @@ function begin(r){
  modal.close();document.body.classList.add('play');hud.hidden=false;nav()
  hud.innerHTML=`<div id="stats"></div><div id="clock"></div><div id="district"></div><div id="warning" hidden></div><div id="mirror" hidden><span id="chase"></span></div><div id="limit" hidden></div><div id="map">${courseMap(track,'race',race.players,me)}${attribution}</div><div id="count"></div><div id="speed"><b id="kmh"></b> km/h</div><div id="boost" hidden></div>
  ${r.players.map((p,i)=>`<div id="tag${i}" hidden class="tag">${esc(p.name)}</div>`).join('')}
- <div id="controls"><div class="pad"><button aria-label="Vänster" data-key="4">${icon('back')}</button><button aria-label="Höger" data-key="8">${icon('right')}</button></div><div class="pad"><button class="brake" data-key="2">Broms</button><button class="gas" data-key="1">Gas</button></div></div>
+ <div id="controls"><div class="pad" id="steering">${steeringPad()}</div><div class="pad"><button class="brake" data-key="2">Broms</button><button class="gas" data-key="1">Gas</button></div></div>
  <div id="keys">← → Styr &nbsp; ↑ Gas &nbsp; ↓ Broms</div>`
  try{world=scene($('world'),r,me)}catch(err){console.error(err);leave();toast('Kunde inte starta 3D-grafik. Aktivera WebGL i webbläsaren.');return}
  lastCount=null;lastFrame=performance.now();simTime=-3.5
@@ -332,10 +367,13 @@ function frame(now){
  }
  world.draw(renderState,dt,now,race.patrol,race.t)
  const bend=approaching(road,p.s,p.v)
+ const coast=(p.v*p.v-bend.entry*bend.entry)/34
+ const advice=!bend.dir||p.drift||p.time||p.v<7?'':bend.dist<coast-p.v*.12?'Bromsa':
+  p.v>bend.entry+1&&bend.dist<coast+p.v*.5?'Släpp gasen':bend.dist<Math.max(11,p.v*.45)&&bend.entry<32?'Sväng':''
  const warning=p.crash?(p.damage==='water'?'I vattnet!':p.damage==='out'?'Av vägen!':'Krock!'):
   notice?.target===me?notice.message:
   p.off>.12?'Trottoar':!p.drift&&Math.abs(p.slide)>4?'Sladd!':
-  !p.drift&&bend.dir&&p.v>bend.speed-1.5?(bend.dir<0?'← Släpp gasen':'Släpp gasen →'):''
+  advice?(bend.dir<0?'← '+advice:advice+' →'):''
  const label=$('warning')
  label.hidden=!warning
  if(label.textContent!==warning)label.textContent=warning
@@ -357,8 +395,8 @@ function frame(now){
  if(count!==lastCount){$('count').textContent=count;if(count)sound.beep(count==='Kör!');lastCount=count}
  const boost=$('boost');boost.hidden=!p.drift&&!p.boost
  if(!boost.hidden){
- boost.textContent=p.boost?'Boost!':p.charge>.54?'Släpp styrningen!':'Drift '+Math.round(p.charge/.54*100)+' %'
- boost.style.color=p.charge>.54||p.boost?'#ffda25':'#82e7ff'
+ boost.textContent=p.boost?'Boost!':p.charge>driftReady?'Släpp styrningen!':'Drift '+Math.round(p.charge/driftReady*100)+' %'
+ boost.style.color=p.charge>driftReady||p.boost?'#ffda25':'#82e7ff'
  }
  sound.drive(p,unit?Math.max(0,1-gap/85):0)
  if(!room&&(p.time||race.t+tick>deadline(race)+1e-8))results()

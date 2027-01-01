@@ -1,3 +1,4 @@
+import {inputMask} from './session.js'
 import {dispatch} from './pursuit.js'
 import {driver,roads,advance,deadline,clamp,tick} from './physics.js'
 const validName = s=>typeof s==='string'&&s.trim().length>0&&s.length<=14&&!/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/.test(s)
@@ -6,19 +7,19 @@ const validCode=s=>typeof s==='string'&&/^[A-HJ-NP-Z2-9]{5}$/.test(s)
 // Commands only affect future ticks and can never rewind another player's car.
 function controls(r,p,q){
  const changes=q.changes
- const current=Number.isInteger(q.input)?q.input&15:0
- if(!Array.isArray(changes)||changes.length<2||changes.length>8||
+ const current=Number.isInteger(q.input)?q.input&inputMask:0
+ if(r.t<0||!Array.isArray(changes)||changes.length<2||changes.length>8||
     changes.some(a=>!Array.isArray(a)||a.length!==2||!a.every(Number.isInteger))||
-    (changes.at(-1)[1]&15)!==current){
+    (changes.at(-1)[1]&inputMask)!==current){
   if(current!==(p.queued?.at(-1)?.[1]??p.input)){p.input=current;p.queued=[]}
   return
  }
- p.input=changes[0][1]&15
+ p.input=changes[0][1]&inputMask
  p.queued=[]
  let prev=0
  for(const [ms,bit] of changes.slice(1)){
   prev=clamp(ms/1000,prev+tick,.25)
-  p.queued.push([r.t+prev,bit&15])
+  p.queued.push([r.t+prev,bit&inputMask])
  }
 }
 const json=(data,status=200)=>Response.json(data,{status,headers:{'cache-control':'no-store'}})
@@ -90,7 +91,8 @@ export async function api(req,db){
     if(!a.time&&now-a.last>=30000)a.left=true
    }
    if(p.left)return fail('Anslutningen var borta i över 30 sekunder.',403)
-   advance(r,Math.min(t,r.t+2))
+   // Skip countdown time without using up the simulation catch-up budget.
+   advance(r,Math.min(t,Math.max(0,r.t)+2))
    if(t-r.t>2)r.t=Math.min(t,deadline(r))
    if(ps.every(a=>a.left||a.time)||t>=deadline(r))r.stage='done'
    if(r.stage==='race'&&q.round===r.round&&!p.time&&kind==='sync')controls(r,p,q)

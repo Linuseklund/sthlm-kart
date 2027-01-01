@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {api} from './src/api.js'
-import {advance,driver,roads,ranking} from './src/physics.js'
+import {advance,driver,roads,ranking,approaching} from './src/physics.js'
 import {dispatch,pursue} from './src/pursuit.js'
 import {openingPlaces,showOpening} from './src/places.js'
 import {streetAt} from './src/streets.js'
@@ -110,7 +110,7 @@ test('Four concurrent clients, authorization, countdown, full race and rematch',
  const remaining=await call('sync',users[1]);assert.equal(remaining.players.length,3);assert.equal(remaining.host,0)
 })
 import {tick,deadline} from './src/physics.js'
-import {route,inputs} from './src/session.js'
+import {route,inputs,stickInput,steering} from './src/session.js'
 import {district,districts} from './src/stockholm.js'
 test('A shunt over the line cannot backdate the result',()=>{
  const line=roads[0].laps*roads[0].len
@@ -148,6 +148,7 @@ test('Solo grid of one human and three rivals reaches the finish on every track'
   human.input=1
   advance(r,deadline(r))
   assert.ok(human.time>0&&human.time<=deadline(r),road.name)
+  assert.notEqual(ranking(players)[0],human,road.name+' should reward taking corners')
   assert.ok(players.every(p=>p.time>0),road.name)
  }
  for(const s of ['Stureplan','Odenplan','Humlegården','Medborgarplatsen','Slussen','Centralbron','Västerbron'])assert.ok(seen.has(s))
@@ -374,4 +375,106 @@ test('Mapped centreline stays within 1.5 m of source ways and the atlas uses ori
   }
   assert.ok(close/road.len>.98,road.name)
  }
+})
+test('Analog steering is progressive, returns to centre and preserves the throttle',()=>{
+ const c=inputs()
+ assert.equal(stickInput(.09),0)
+ assert.equal(steering(5),-1)
+ assert.equal(steering(9),1)
+ c.set(2,1)
+ for(const x of [.2,.45,.6,.7,.85,1]){
+  const old=steering(c.read())
+  c.set(3,stickInput(x))
+  assert.ok(c.read()&1)
+  assert.ok(steering(c.read())>old)
+  assert.equal(steering(c.read()),-steering(stickInput(-x)))
+ }
+ assert.equal(steering(c.read()),1)
+ assert.equal(c.packet().changes.length,2)
+ const sent=c.packet()
+ c.set(3,stickInput(.4));c.ack(sent.serial)
+ assert.equal(c.packet().changes.length,1)
+ c.set(3,0)
+ assert.equal(c.read(),1)
+})
+test('Steering strength affects actual displacement and not only the wheel animation',()=>{
+ function turn(x,hold){
+  const p=Object.assign(driver('Ada',0,0),{s:10,v:20,input:stickInput(x)|1})
+  const r={t:0,track:0,players:[p]}
+  advance(r,hold)
+  p.input=1
+  advance(r,.45)
+  return p.x
+ }
+ assert.ok(turn(.5,.4)>turn(0,.4))
+ assert.ok(turn(.5,.4)<turn(1,.4))
+ assert.ok(turn(1,.08)<turn(1,.4))
+})
+test('Brief countersteer pauses drift charge, long reversal or braking cancels boost',()=>{
+ const p=Object.assign(driver('Ada',0,0),{s:180,v:23,x:-2,input:9})
+ const r={t:0,track:0,players:[p]}
+ advance(r,.7)
+ const charge=p.charge
+ assert.ok(charge>.54)
+ p.input=5
+ advance(r,.8)
+ assert.equal(p.charge,charge)
+ assert.ok(p.counter>0&&p.steer<0)
+ for(const input of [5,3]){
+  const cancelled=structuredClone(r),other=cancelled.players[0]
+  other.input=input;advance(cancelled,.97)
+  assert.ok(!other.drift&&!other.charge&&!other.boost)
+ }
+ p.input=1;advance(r,.88)
+ assert.ok(p.boost&&!p.drift)
+})
+test('Room sync preserves partial steering for other drivers and handles centring',async t=>{
+ let now=100000
+ t.mock.method(Date,'now',()=>now)
+ const call=server(),a=await call('create',{name:'Ada',track:3,look:1})
+ const code=a.code,b=await call('join',{name:'Bo',look:2,code})
+ await call('start',{code,key:a.key,round:0})
+ now+=4000
+ const input=stickInput(-.5)|1
+ const q={code,key:b.key,round:1,input}
+ await call('sync',{...q,changes:[[0,1],[60,input]]})
+ now+=600
+ const shared=await call('sync',{code,key:a.key,round:1,input:0})
+ const peer=shared.players[1]
+ assert.equal(peer.input,input)
+ assert.ok(peer.steer<-.25&&peer.steer>-.45&&peer.v>0)
+ const straight=await call('sync',{...q,input:1})
+ assert.equal(straight.players[1].input,1)
+})
+test('A small correction after drift entry cannot keep earning boost',()=>{
+ const p=Object.assign(driver('Ada',0,0),{s:180,v:23,input:9})
+ const r={t:0,track:0,players:[p]}
+ advance(r,.16)
+ assert.ok(p.drift)
+ const earned=p.charge
+ p.input=stickInput(.16)|1
+ advance(r,.8)
+ assert.equal(p.charge,earned)
+ p.input=1
+ advance(r,.9)
+ assert.equal(p.boost,0)
+})
+test('Steering changes during sync retain their own duration',t=>{
+ let now=0
+ t.mock.method(performance,'now',()=>now)
+ const c=inputs()
+ c.set(2,1);c.set(3,stickInput(.4))
+ const sent=c.packet()
+ now=280;c.set(3,stickInput(.8))
+ now=300;c.set(3,0)
+ c.ack(sent.serial)
+ assert.deepEqual(c.packet().changes,[[0,stickInput(.8)|1],[20,1]])
+})
+test('Curve advice stays stable over consecutive metres of the approach',()=>{
+ const warnings=[]
+ for(let s=9;s<=16;s++){
+  const b=approaching(roads[2],s,32)
+  warnings.push(b.dir&&b.dist<(32*32-b.entry*b.entry)/34+16?b.dir:0)
+ }
+ assert.deepEqual(warnings,Array(8).fill(-1))
 })

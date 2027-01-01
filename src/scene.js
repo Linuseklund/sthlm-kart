@@ -8,7 +8,7 @@ import {policeCar,vehicle} from './motors.js'
 import {streetAt} from './streets.js'
 import {cityView,showOpening} from './places.js'
 import {stockholm,districts} from './stockholm.js'
-import {point,roads,angleDiff,colors} from './physics.js'
+import {point,roads,angleDiff,colors,clamp,driftReady} from './physics.js'
 let renderer,previous
 const PI=Math.PI,TAU=2*PI
 const v=(x,y,z)=>new T.Vector3(x,y,z)
@@ -156,12 +156,16 @@ function kart(parent,i){
  ball(red,0,3.47,.31,.51,.44,.49)
  }
  add()
- const flames=[]
+ const flames=[],stops=new T.Group()
+ car.add(stops)
  for(const s of [-1,1]){
  const flame=new T.Mesh(new T.ConeGeometry(.15,1,6),new T.MeshBasicMaterial({color:0x5ffbff}))
  flame.rotation.x=PI/2;flame.position.set(s*.67,.51,2.1);car.add(flame);flames.push(flame)
+ const light=new T.Mesh(new T.BoxGeometry(.37,.16,.036),new T.MeshBasicMaterial({color:0xff2614}))
+ light.position.set(s*.51,.85,1.455)
+ stops.add(light)
  }
- return {car,flames}
+ return {car,flames,stops,slip:0}
 }
 function city(parent,r,k){
  let seed=127+k
@@ -338,7 +342,8 @@ export function scene(canvas,r,me){
  const skidMarks=new T.InstancedMesh(new T.PlaneGeometry(.21,1.3),new T.MeshBasicMaterial({color:0x151721,transparent:true,opacity:.58,depthWrite:false}),180)
  skidMarks.count=0;skidMarks.frustumCulled=false;root.add(skidMarks)
  const print=new T.Object3D()
- let rubber=0,lastSkid=-1
+ const reduce=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+ let rubber=0,lastSkid=-1,viewSpeed=0,kick=0,roll=0,heading,prevS
  const particles=Array.from({length:36},()=>{
  const m=new T.Mesh(new T.OctahedronGeometry(.11),new T.MeshBasicMaterial({color:yellow}));root.add(m);m.visible=false;return m
  })
@@ -361,9 +366,18 @@ export function scene(canvas,r,me){
  const close=r.track===1?Math.max(0,Math.min(1,((self.s+road.len)%road.len-750)/32,(1158-(self.s+road.len)%road.len)/32)):0
  const follow=Math.max(-7.3,Math.min(7.3,self.x))*(1-.84*close)
  const at=point(road,self.s,follow)
- const next=point(road,self.s+8)
- const heading=at.h+angleDiff(next.h,at.h)*.23
- const dist=(aspect<1?10:9.1)+self.v*.019-4.1*close
+ // Look along the exit, with a damped view independent of the kart's tail.
+ const reset=prevS===undefined||Math.abs(self.s-prevS)>16
+ prevS=self.s
+ const mix=rate=>reset?1:1-Math.exp(-dt*rate)
+ viewSpeed+=(self.v-viewSpeed)*mix(7)
+ kick+=((self.boost&&!reduce?1:0)-kick)*mix(self.boost?13:5)
+ const next=point(road,self.s+5+viewSpeed*.32)
+ const line=point(road,self.s)
+ const bearing=Math.atan2(next.x-line.x,line.z-next.z)
+ const aim=at.h+.65*angleDiff(bearing,at.h)+.22*(self.heading||0)
+ heading=reset?aim:aim+clamp(angleDiff(heading,aim)*(1-mix(12)),-.34,.34)
+ const dist=(aspect<1?10:9.1)+viewSpeed*.019-4.1*close
  // Bound the chase camera to the roadway, even on a tight inside turn.
  const back=streetAt(road,self.s-dist)
  const bound=back.width*.61
@@ -374,17 +388,19 @@ export function scene(canvas,r,me){
  const span=Math.hypot(cx-at.x,cz-at.z)
  const y=Math.max(at.y+4.92-at.slope*4-1.6*close,cam.y+3.45-1.2*close)
  camera.position.set(cx,y,cz)
- camera.fov=(aspect<1?77:65)+self.v*.11+(self.boost?5:0)+Math.max(0,8.6-span)*4
- const ahead=Math.min(4,span*.48)
+ camera.fov=(aspect<1?76:63)+(reduce?3:viewSpeed*.16+kick*5)+Math.max(0,8.6-span)*4
+ const ahead=Math.min(4.9,span*.48)
  camera.lookAt(at.x+ahead*Math.sin(heading)-follow*.13*Math.cos(heading),at.y+3.1+at.slope*ahead-1.1*close,at.z-ahead*Math.cos(heading)-follow*.13*Math.sin(heading))
- camera.rotateZ(-.022*self.steer+Math.max(-.038,Math.min(.038,self.slide*.0016||0)))
- if(self.hit>.12)camera.position.y+=Math.sin(now*.095)*self.hit*.31
+ roll+=(clamp(-.026*self.steer+self.slide*.0016,-.052,.052)-roll)*mix(9)
+ if(!reduce)camera.rotateZ(roll)
+ if(!reduce&&self.hit>.12)camera.position.y+=Math.sin(now*.095)*self.hit*.31
  const intro=showOpening(time)
  if(intro)cityView(camera,r.track,time)
  if(focus(camera.position))renderer.shadowMap.needsUpdate=true
  camera.updateProjectionMatrix();camera.updateMatrixWorld();dome.position.copy(camera.position)
  for(const p of players){
- const {car,flames}=cars[p.i],q=point(road,p.s,p.x)
+ const state=cars[p.i],{car,flames,stops}=state,q=point(road,p.s,p.x)
+ stops.visible=p.braking&&!p.crash&&!p.time
  const carStreet=streetAt(road,p.s)
  const carS=(p.s+road.len)%road.len
  const shrink=r.track===1?Math.min(1,Math.max(0,Math.min((carS-748)/35,(1168-carS)/35))):0
@@ -392,21 +408,24 @@ export function scene(canvas,r,me){
  const onPath=!carStreet.narrow&&Math.abs(p.x)>carStreet.width
  car.position.set(q.x,q.y+.057+(onPath?.12:0),q.z)
  if(p.crash&&p.damage==='water'){
-  const t=1.32-p.crash,side=Math.sign(p.x)
+  const t=(p.impactDuration||1.32)-p.crash,side=Math.sign(p.x)
   const fall=point(road,p.s,p.x+side*Math.min(6,t*8))
   car.position.set(fall.x,Math.max((r.track===2?-15:-3)-2,q.y+.12-22*t*t),fall.z)
  }
  const delta=((p.s-self.s+road.len*4.5)%road.len)-road.len*.5
  const blocksView=delta< -1.35&&delta> -14&&Math.abs(self.x-p.x)<2.1
  car.visible=!p.left&&!p.time&&(p.i===me||(!blocksView&&car.position.distanceTo(camera.position)>5.95))
- const yaw=p.crash?(p.damage==='water'?1.32-p.crash:.72-p.crash)*3*Math.sign(p.x):p.drift?p.steer*.6:p.steer*.16-(p.slide||0)*.017
+ const tail=p.drift?(p.driftSide||Math.sign(p.steer))*(p.counter?.12:.42):0
+ state.slip+=(tail-state.slip)*mix(p.counter?18:11)
+ const spin=((p.impactDuration||.72)-p.crash)*3*Math.sign(p.x)
+ const yaw=p.crash?spin:clamp((p.heading||0)+state.slip+.08*p.steer-.007*p.slide,-.84,.84)
  car.rotation.set(q.slope,-q.h-yaw,-p.steer*.054,'YXZ')
  car.userData.shade(direction,q,yaw,p.crash&&p.damage==='water')
  if(p.i===me&&(p.drift||Math.abs(p.slide)>4||p.input&2)&&p.v>7&&Math.abs(lastSkid-p.s)>.65){
   lastSkid=p.s
   for(const side of [-1,1]){
-   const spot=point(road,p.s-.92,p.x+side*.97)
-   print.position.set(spot.x,spot.y+.047+(onPath?.12:0),spot.z)
+   const spot=behind.set(side*.97,0,.94).applyQuaternion(car.quaternion).multiplyScalar(car.scale.x)
+   print.position.set(q.x+spot.x,q.y+.047-.94*q.slope+(onPath?.12:0),q.z+spot.z)
    print.rotation.set(q.slope-PI/2,-q.h-Math.atan2(p.dx,p.v),0,'YXZ')
    print.updateMatrix();skidMarks.setMatrixAt(rubber++%180,print.matrix)
   }
@@ -423,7 +442,7 @@ export function scene(canvas,r,me){
  for(const side of [-1,1]){
  const m=particles[index++%particles.length]
  m.position.copy(behind.set(side,.4,1.45).applyQuaternion(car.quaternion).add(car.position))
- m.material.color.set(p.hit||p.charge>.54?0xffba04:p.drift?0x26dcff:0xced4dc)
+ m.material.color.set(p.hit||p.charge>driftReady?0xffba04:p.drift?0x26dcff:0xced4dc)
  m.visible=true;m.userData.life=.25;m.scale.set(.55,.65,2.1);m.rotation.copy(car.rotation)
  }
  }

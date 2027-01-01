@@ -1,3 +1,4 @@
+import {steering} from './session.js'
 import {streetPlan,streetAt} from './streets.js'
 import {pursue} from './pursuit.js'
 export const clothes=['Dalarna','Leksand','Skåne','Jämtland']
@@ -52,7 +53,12 @@ function path(track,index){
   v.h=Math.atan2(b.x-a.x,a.z-b.z)
   v.slope=Math.atan2(b.y-a.y,4)
  })
- samples.forEach((v,i)=>v.turn=angleDiff(samples[(i+5)%len].h,samples[mod(i-5,len)].h)/10)
+ samples.forEach((v,i)=>{
+  v.turn=angleDiff(samples[(i+5)%len].h,samples[mod(i-5,len)].h)/10
+  // The kart tracks a bend over its approach and exit, independent of how
+  // closely the source map vertices happen to be spaced.
+  v.curve=angleDiff(samples[(i+9)%len].h,samples[mod(i-9,len)].h)/18
+ })
  return {...track,len,samples,k:index,laps:index===5?1:len>2000?2:3}
 }
 export const angleDiff=(a,b)=>mod(a-b+Math.PI,2*Math.PI)-Math.PI
@@ -63,7 +69,7 @@ export function point(road,s,side=0){
  const a=road.samples[i],b=road.samples[(i+1)%road.len],h=a.h+angleDiff(b.h,a.h)*f
  return {x:a.x+(b.x-a.x)*f+side*Math.cos(h),z:a.z+(b.z-a.z)*f+side*Math.sin(h),y:a.y+(b.y-a.y)*f,h,slope:a.slope,turn:a.turn}
 }
-export const driver=(name,look,i,bot=false)=>({name,look,bot,i,s:-3-4*Math.floor(i/2),x:i%2?2:-2,v:0,dx:0,steer:0,charge:0,boost:0,drift:false,time:0,input:0,hit:0,crash:0,stunned:0,off:0,slide:0,damage:'',accidents:0})
+export const driver=(name,look,i,bot=false)=>({name,look,bot,i,s:-3-4*Math.floor(i/2),x:i%2?2:-2,v:0,dx:0,heading:0,steer:0,driftSide:0,counter:0,straight:0,charge:0,boost:0,drift:false,time:0,input:0,hit:0,crash:0,stunned:0,off:0,slide:0,damage:'',accidents:0})
 export const ranking=ps=>[...ps].sort((a,b)=>{
  if(a.time||b.time)return (a.time||Infinity)-(b.time||Infinity)
  return Number(!!a.left)-Number(!!b.left)||b.s-a.s
@@ -71,7 +77,7 @@ export const ranking=ps=>[...ps].sort((a,b)=>{
 const roadLimit=k=>Math.max(360,roads[k].len*roads[k].laps/15)
 export const deadline=r=>Math.min(roadLimit(r.track),...r.players.filter(p=>p.time).map(p=>p.time+(r.track===5?75:45)))
 function finish(p,line,time){
- p.time=time;p.s=line;p.v=p.dx=p.boost=p.charge=0;p.drift=false
+ p.time=time;p.s=line;p.v=p.dx=p.heading=p.slide=p.boost=p.charge=p.counter=p.straight=p.driftSide=0;p.drift=false
 }
 function collision(p,road){
  if(p.time||p.left||p.crash)return
@@ -80,19 +86,67 @@ function collision(p,road){
  if(Math.abs(p.x)<edge.x)return
  p.x=side*edge.x
  p.damage=edge.kind
- p.crash=edge.kind==='water'?1.32:edge.kind==='out'?.92:.72
+ p.crash=(edge.kind==='water'?1.32:edge.kind==='out'?.92:.72)+clamp((p.v-20)/31,0,1)*.92
+ p.impactDuration=p.crash
  p.accidents=(p.accidents||0)+1
- p.dx=p.v=p.boost=p.charge=p.slide=0
+ p.dx=p.v=p.heading=p.driftSide=p.counter=p.straight=p.boost=p.charge=p.slide=0
  p.drift=false;p.hit=.35
 }
 export function approaching(road,s,v){
- let speed=51,dir=0,dist=0
- for(let d=3;d<Math.max(23,v*1.33);d+=3){
-  const turn=road.samples[Math.floor(mod(s+d,road.len))].turn
-  const safe=Math.sqrt(26/Math.max(.001,Math.abs(turn))+2*17*(d-3))
-  if(safe<speed){speed=safe;dir=Math.sign(turn);dist=d}
+ let speed=61,dir=0,dist=0,entry=61
+ const start=Math.floor(mod(s,road.len))
+ for(let d=3;d<Math.max(28,v*2.15);d++){
+  const turn=road.samples[(start+d)%road.len].curve
+  if(Math.abs(turn)<.009)continue
+  const corner=Math.sqrt(33/Math.abs(turn))
+  const safe=Math.sqrt(corner*corner+2*17*(d-3))
+  if(safe<speed){speed=safe;dir=Math.sign(turn);dist=d;entry=corner}
  }
- return {speed,dir,dist}
+ return {speed,dir,dist,entry}
+}
+
+export const driftReady=.54
+function drift(p,dt,steer,powered,turn,soon){
+ // Commit to one direction. A short countersteer tucks the tail back in.
+ const canSlide=powered&&!p.bot&&!p.boost
+ if(!p.drift&&canSlide&&p.v>16&&p.v<40&&Math.abs(steer)>.68&&Math.abs(p.steer)>.66&&steer*p.steer>0&&
+    (steer*turn>.014||steer*soon>.022)){
+  p.drift=true;p.driftSide=Math.sign(steer)
+  p.slide*=.56
+ }
+ if(!p.drift)return
+ // Allow a thumb to cross the gap between buttons before interpreting release.
+ p.straight=steer?0:(p.straight||0)+dt
+ p.counter=steer*p.driftSide<0?(p.counter||0)+dt:0
+ if(!canSlide||p.straight>=.045||p.v<10||p.counter>.21){
+  if(p.charge>driftReady&&canSlide&&!steer)p.boost=.42+p.charge*.44
+  p.drift=false;p.charge=p.counter=p.straight=p.driftSide=0
+ }else if(steer*p.driftSide>=.3)p.charge=Math.min(p.charge+dt,1.55)
+}
+
+// Heading is the kart's direction relative to the road in radians. A little
+// alignment helps on touch screens, but most of the turn is up to the driver.
+function steerKart(p,dt,turn,sidewalk,gas,alley){
+ const speed=p.v
+ const grip=sidewalk?17:p.drift?69:gas?32:39
+ const demand=turn*speed*speed
+ const skid=Math.max(0,Math.abs(demand)-grip)
+ const correcting=p.counter>0
+ const assist=alley?.96:.38+.36*clamp(1-speed/24,0,1)
+ const rate=turn*speed
+ const lock=Math.min(1.86,speed*.18)
+ const command=p.steer*lock*(alley?.17:p.drift?.94:1)
+ const capacity=grip/Math.max(1,speed)
+ const yawRate=clamp(command+assist*rate,-capacity,capacity)
+ const align=correcting?8:p.drift?3.9:4.7
+ const change=yawRate-rate-align*(p.heading||0)
+ p.heading=clamp((p.heading||0)+dt*change,-.76,.76)
+ const decay=correcting?10:skid?3.4:7
+ p.slide=clamp(p.slide*Math.exp(-dt*decay)-Math.sign(turn)*skid*dt*1.04,-30,30)
+ const target=speed*Math.sin(p.heading)+p.slide
+ p.dx+=(target-p.dx)*Math.min(1,dt*(correcting?16:p.drift?7:11))
+ if(!speed)p.dx=0
+ p.x+=dt*p.dx
 }
 export function step(r,dt){
  const road=roads[r.track],ps=r.players,line=road.len*road.laps
@@ -108,58 +162,43 @@ export function step(r,dt){
    }
    continue
   }
-  const {turn,slope}=point(road,p.s+2)
+  const index=Math.floor(mod(p.s,road.len))
+  const {curve:turn,slope}=road.samples[index]
+  const soon=road.samples[(index+6)%road.len].curve
   const surface=streetAt(road,p.s)
   while(p.queued?.length&&p.queued[0][0]<=r.t)p.input=p.queued.shift()[1]
-  let gas=p.input&1,brake=p.input&2,steer=((p.input&8)?1:0)-((p.input&4)?1:0)
+  let gas=p.input&1,brake=p.input&2,steer=steering(p.input)
   if(p.bot){
-   const target=clamp(1.95*Math.sin(p.s/27+p.i*3)+turn*40,-surface.width*.52,surface.width*.52)
-   const limit=Math.min(34+p.i*3.1+Math.sin(r.t+p.i),approaching(road,p.s,p.v).speed*.88)
-   steer=clamp((target-p.x)*.36-p.dx*.06+turn*p.v*p.v*.014,-1,1)
+   const target=clamp(1.65*Math.sin(p.s/32+p.i*3)+turn*9,-surface.width*.52,surface.width*.52)
+   const limit=Math.min(34+p.i*3.12+Math.sin(r.t+p.i),approaching(road,p.s,p.v).speed*.93)
+   steer=clamp((target-p.x)*.32-p.dx*.095+(.65*turn+.35*soon)*p.v*.36,-1,1)
    gas=p.v<limit; brake=p.v>limit+4
   }
+  p.braking=!!brake
   if(p.stunned){gas=0;steer=0}
-  const sidewalk=!surface.junction&&Math.abs(p.x)>surface.width
+  const sidewalk=surface.junction===undefined&&Math.abs(p.x)>surface.width
   p.off=sidewalk?(p.off||0)+dt:0
-  p.steer+=(steer-p.steer)*Math.min(1,dt*10)
+  const response=steer*p.steer<0?17:!steer?14:12-.075*p.v
+  p.steer+=(steer-p.steer)*(1-Math.exp(-dt*response))
   // A sustained turn under power starts a drift. Taps still allow lane changes.
   const alley=road.k===1&&p.s>=0&&mod(p.s,road.len)>763&&mod(p.s,road.len)<1138
   if(alley){
    // Narrow, pedestrian-only passages reduce speed and pull racers into single file.
    p.x*=Math.exp(-dt*7);p.dx*=Math.exp(-dt*8)
    p.v=Math.min(p.v,19)
-   steer*=.28
   }
   const powered=!!gas&&!brake&&!sidewalk
-  const intoBend=steer*turn>.008&&steer*p.steer>.72&&p.v>16
-  const holding=p.drift&&steer*p.steer>0&&p.v>9
-  p.drift=!p.bot&&powered&&!p.boost&&(intoBend||holding)
-  if(p.drift)p.charge=Math.min(1.7,p.charge+dt)
-  else {
-   if(p.charge>.54&&powered&&!steer)p.boost=.42+p.charge*.44
-   p.charge=0
-  }
+  drift(p,dt,steer,powered&&!alley,turn,soon)
   p.boost=powered?Math.max(0,p.boost-dt):0
   const max=p.boost?61:51
   const accel=brake?-39:p.boost?30:p.drift?-6:gas?23-.31*p.v:-17
   p.v=clamp(p.v+dt*(accel-(sidewalk?17:0)),0,Math.max(max,p.v-19*dt))
   if(p.v>0)p.v=Math.max(0,p.v-dt*(slope*9+Math.abs(p.steer)*2.1))
-  // Above the grip limit, outward slip accumulates even at full steering lock.
-  const demand=Math.abs(turn)*p.v*p.v
-  const grip=sidewalk?16:p.drift?43:gas?26:34
-  const skid=Math.max(0,demand-grip)
-  p.slide=(p.slide||0)*Math.exp(-dt*(skid?2.65:6.5))-Math.sign(turn)*skid*dt*1.48
-  p.slide=clamp(p.slide,-32,32)
-  const lock=clamp(1-skid/77,.24,1)
-  const response=p.drift?5:8
-  const steering=p.steer*Math.min(11,p.v*.54)*(p.drift?1.05:1)*lock
-  const force=steering+p.slide-turn*p.v*p.v*(p.drift?.056:.113)
-  p.dx+=(force-p.dx)*Math.min(1,response*dt)
-  p.x+=dt*p.dx
+  steerKart(p,dt,turn,sidewalk,gas,alley)
   collision(p,road)
   if(p.crash)continue
   // The inside line is shorter.
-  const advance=dt*p.v*clamp(1+turn*p.x,.85,1.15)
+  const advance=dt*p.v*Math.cos(p.heading)*clamp(1+turn*p.x,.85,1.15)
   p.s+=advance
   if(p.s>=line)finish(p,line,r.t-dt*clamp((p.s-line)/Math.max(1e-8,advance),0,1))
  }
