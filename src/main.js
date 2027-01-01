@@ -1,3 +1,4 @@
+import {appendInput,predict,frameAt} from './realtime.js'
 import {dispatch} from './pursuit.js'
 import {openingPlaces,showOpening} from './places.js'
 import {courseMap,markerPositions} from './map.js'
@@ -103,7 +104,9 @@ function people(ps,done=false){
 function lobby(){
  screen='lobby'
  const host=me===room.host
- panel.innerHTML=heading('Stureplan','exit')+`<div class="small">${roads[room.track].name} · ${roads[room.track].laps} varv</div><div class="invite"><div><div class="small">Rumskod</div><strong>${room.code}</strong></div>${circle('share','copy','Dela länk och rumskod')}</div><div class="label">Förare <strong>${room.players.length} / 4</strong></div>`+people(room.players)+(host?primary('start','Starta lopp'):'<p class="small">Väntar på att värden startar …</p>')
+ const older=room.players.filter(p=>p.protocol!==2)
+ const syncLabel=older.length?'Äldre version hos '+older.map(p=>esc(p.name)).join(', ')+'. Öppna spelet igen.':'Direktstyrning'
+ panel.innerHTML=heading('Stureplan','exit')+`<div class="small">${roads[room.track].name} · ${roads[room.track].laps} varv · ${syncLabel}</div><div class="invite"><div><div class="small">Rumskod</div><strong>${room.code}</strong></div>${circle('share','copy','Dela länk och rumskod')}</div><div class="label">Förare <strong>${room.players.length} / 4</strong></div>`+people(room.players)+(host?primary('start','Starta lopp'):'<p class="small">Väntar på att värden startar …</p>')
  if(host&&room.players.length<2){panel.lastElementChild.disabled=true;panel.lastElementChild.textContent='Väntar på förare'}
 }
 const horse=`<svg viewBox="0 0 160 127"><path fill="#ffc21d" stroke="#ffed87" stroke-width="3" d="M37 105h86l8 18H29Z"/><path fill="#ed302b" stroke="#ffce41" stroke-linejoin="round" stroke-width="3" d="M24 99l5-44-11-17 24 7h40l15-36 11 8 10-10 1 15 24 22-12 12-18-8-3 51H91l-6-22H58L45 99Z"/><path fill="#156f8e" stroke="#ffcd1d" stroke-width="5" d="M43 45q21 45 38 0ZM87 37l27 18-3 12-29-20Z"/><circle cx="113" cy="31" r="3" fill="#121730"/><path stroke="#fff4b1" fill="none" stroke-width="4" d="M101 18 91 35m31 14 12-12M32 89h16m44 0h17M53 49l10 8 8-8"/></svg>`
@@ -123,7 +126,18 @@ function schedule(delay){
  clearTimeout(timer)
  timer=setTimeout(()=>net('sync'),delay)
 }
-let directSync=location.origin==='https://sthlm-kart.vercel.app'
+const useDirect=location.origin==='https://sthlm-kart.vercel.app'
+const session=crypto.getRandomValues(new Uint32Array(1))[0]
+let retryDirect=0,bestDelay=Infinity,lastReply=0,correctionX=0,correctionS=0
+function reconcile(snapshot){
+ const next=predict(snapshot,controls.history(),simTime)
+ const before=race.players[me],after=next.players[me]
+ // Only damp corrections from the network. A turn doesn't pass through
+ // an interpolation buffer on its way from the player's thumb to the kart.
+ correctionX=clamp(correctionX+before.x-after.x,-2,2)
+ correctionS=clamp(correctionS+before.s-after.s,-4,4)
+ race=next
+}
 async function net(kind,extra={}){
  const id=++request,start=performance.now(),packet=controls.packet()
  clearTimeout(timer)
@@ -134,10 +148,10 @@ async function net(kind,extra={}){
   panel.setAttribute('aria-busy','true')
  }
  let received=false
+ const direct=kind==='sync'&&useDirect&&start>=retryDirect
  try{
- const direct=kind==='sync'&&directSync
  const endpoint=direct?'https://sthlm-kart-race.eklund-linus.chatgpt.site/api':'/api'
- const res=await fetch(endpoint,{credentials:'omit',method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind,code:room?.code,key,round:room?.round,...packet,...extra}),signal:AbortSignal.timeout(6000)})
+ const res=await fetch(endpoint,{credentials:'omit',method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind,protocol:2,session,me:room?.me,live:room?.live===true,code:room?.code,key,round:room?.round,...packet,...extra}),signal:AbortSignal.timeout(kind==='sync'&&room?.live?2100:6000)})
  const r=await res.json()
  if(id!==request)return
  if(!res.ok){
@@ -156,9 +170,15 @@ async function net(kind,extra={}){
   saveRoom({code:r.code,key})
   if(invite){invite='';history.replaceState(null,'',location.pathname)}
  }
- const delay=(performance.now()-start)/2
- const clock=r.now+Math.min(260,delay)-performance.now()
- offset=login||!old?.players?clock:offset*.82+clock*.18
+ lastReply=performance.now()
+ const delay=(lastReply-start)/2
+ const clock=r.now+Math.min(450,delay)-lastReply
+ if(login||!old?.players){offset=clock;bestDelay=delay}
+ else if(delay<=bestDelay*1.6+10){
+  const limit=r.live&&race?.t>=0?5:100
+  offset+=clamp((clock-offset)*(delay<bestDelay?.55:.18),-limit,limit)
+ }
+ bestDelay=Math.min(bestDelay+1,delay)
  if(action==='choose')return
  track=r.track
  if(action==='lobby'){
@@ -168,14 +188,15 @@ async function net(kind,extra={}){
   if(action==='restart'){
    begin(structuredClone(r))
    if(!race)return
-  }else race=structuredClone(r)
+  }else if(r.live)reconcile(r)
+  else race=structuredClone(r)
   if(r.stage==='done'||r.players[me].time){
    if(screen!=='results'||old?.stage!==r.stage||old.host!==r.host||old.players.some((p,i)=>p.time!==r.players[i]?.time||p.left!==r.players[i]?.left))results()
   }
  }
  }catch(e){
- if(id===request&&kind==='sync'&&directSync){
-  directSync=false
+ if(id===request&&direct){
+  retryDirect=performance.now()+8000
   received=true
   return
  }
@@ -183,7 +204,7 @@ async function net(kind,extra={}){
  finally{
  if(id===request){
   syncing=waiting=false;panel.removeAttribute('aria-busy')
-  if(room)schedule(!received?600:room.stage!=='race'?740:screen==='results'?460:controls.pending()?0:70)
+  if(room)schedule(!received?(room.live?150:600):room.stage!=='race'?740:screen==='results'?460:controls.pending()?0:room.live?100:70)
  }
  }
 }
@@ -257,7 +278,8 @@ async function handle(a){
 }
 document.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(el)handle(el.dataset.a)})
 const keys={ArrowUp:1,KeyW:1,ArrowDown:2,KeyS:2,ArrowLeft:4,KeyA:4,ArrowRight:8,KeyD:8}
-const controls=inputs(),touchPads=new Map(),input=controls.read
+const controls=inputs(()=>race?.live&&screen==='race'
+ ?frameAt(Math.max(simTime,(performance.now()+offset-room.start)/1000)):null),touchPads=new Map(),input=controls.read
 let stickPointer=null
 function moveStick(e){
  const pad=$('stick'),rect=pad.getBoundingClientRect()
@@ -271,6 +293,8 @@ function resetStick(){
  stickPointer=null
 }
 function changed(){
+ const edge=controls.last()
+ if(race?.live&&screen==='race'&&edge)appendInput(race.players[me],edge.at,edge.value)
  for(const button of hud.querySelectorAll('[data-key]'))button.classList.toggle('on',controls.has(+button.dataset.key))
  if(room?.stage==='race'&&screen==='race'&&!syncing)schedule(0)
 }
@@ -297,15 +321,22 @@ hud.onpointerdown=e=>{
   if(stickPointer===null){stickPointer=e.pointerId;moveStick(e)}
   return
  }
- touchPads.set(e.pointerId,b.closest('.pad'))
+ touchPads.set(e.pointerId,{pad:b.closest('.pad'),button:b})
  if(controls.set(e.pointerId,+b.dataset.key))changed()}
 }
 hud.onpointermove=e=>{
  if(e.pointerId===stickPointer)return moveStick(e)
- const pad=touchPads.get(e.pointerId)
- if(!pad)return
+ const touch=touchPads.get(e.pointerId)
+ if(!touch)return
  const b=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-key]')
- if(controls.set(e.pointerId,b&&pad.contains(b)?+b.dataset.key:0))changed()
+ if(b&&touch.pad.contains(b))touch.button=b
+ else if(touch.button){
+  // Keep the pedal or arrow down when the thumb slips over its rim.
+  const rect=touch.button.getBoundingClientRect()
+  if(e.clientX>=rect.left-20&&e.clientX<=rect.right+20&&e.clientY>=rect.top-20&&e.clientY<=rect.bottom+20)return
+  touch.button=null
+ }
+ if(controls.set(e.pointerId,Number(touch.button?.dataset.key)||0))changed()
 }
 hud.onlostpointercapture=hud.onpointerup=hud.onpointercancel=e=>{
  if(e.pointerId===stickPointer)resetStick()
@@ -324,7 +355,7 @@ for(const surface of [hud,$('world')]){
  // Driving uses pointer events, so no synthetic tap is needed here.
  surface.addEventListener('touchend',e=>e.preventDefault(),{passive:false})
 }
-let frameId
+let frameId,lastMap
 function begin(r){
  cancelAnimationFrame(frameId);release(false);race=r;screen='race';renderState=structuredClone(r.players)
  modal.close();document.body.classList.add('play');hud.hidden=false;nav()
@@ -333,7 +364,8 @@ function begin(r){
  <div id="controls"><div class="pad" id="steering">${steeringPad()}</div><div class="pad"><button class="brake" data-key="2">Broms</button><button class="gas" data-key="1">Gas</button></div></div>
  <div id="keys">← → Styr &nbsp; ↑ Gas &nbsp; ↓ Broms</div>`
  try{world=scene($('world'),r,me)}catch(err){console.error(err);leave();toast('Kunde inte starta 3D-grafik. Aktivera WebGL i webbläsaren.');return}
- lastCount=null;lastFrame=performance.now();simTime=-3.5
+ lastCount=null;lastFrame=performance.now();simTime=r.live?r.t:-3.5
+ correctionX=correctionS=0;lastMap=-Infinity
  frameId=requestAnimationFrame(frame)
 }
 function frame(now){
@@ -342,22 +374,34 @@ function frame(now){
  const dt=Math.max(0,Math.min(.25,(now-lastFrame)/1000));lastFrame=now
  if(paused)return
  const p=race.players[me],road=roads[track]
- p.input=input();p.queued=[]
- if(room)simTime=Math.min((now+offset-room.start)/1000,room.t+.55)
+ if(!race.live){p.input=input();p.queued=[]}
+ if(race.live){
+  const target=(now+offset-room.start)/1000
+  simTime=Math.max(simTime,Math.min(target,(room.now-room.start)/1000+3))
+  const fade=Math.exp(-dt*13)
+  correctionX*=fade;correctionS*=fade
+ }else if(room)simTime=Math.min((now+offset-room.start)/1000,room.t+.55)
  else simTime+=dt
  advance(race,simTime)
  race.players.forEach((a,i)=>{
- const b=renderState[i],k=room?1-Math.exp(-dt*17):1
+ const b=renderState[i]
+ if(race.live&&i===me){
+  Object.assign(b,a,{s:a.s+correctionS,x:a.x+correctionX})
+  return
+ }
+ const k=room?1-Math.exp(-dt*17):1
  const x=b.x+(a.x-b.x)*k,s=b.s+(a.s-b.s)*k
  Object.assign(b,a,{s,x})
  })
+ const {unit,notice}=race.patrol||{}
+ const gap=unit?Math.abs(unit.s-p.s):Infinity
+ if(now-lastMap>=80){
+ lastMap=now
  markerPositions(track,renderState).forEach((v,i)=>{
  const dot=$('dot'+i)
  dot.setAttribute('cx',v.x);dot.setAttribute('cy',v.z);dot.style.display=renderState[i].left?'none':''
  if(i===me)$('bearing').setAttribute('transform',`translate(${v.x} ${v.z}) rotate(${v.h*180/Math.PI})`)
  })
- const {unit,notice}=race.patrol||{}
- const gap=unit?Math.abs(unit.s-p.s):Infinity
  const dot=$('patrolDot')
  dot.setAttribute('display',unit?'inline':'none')
  if(unit){
@@ -365,12 +409,13 @@ function frame(now){
   dot.setAttribute('cx',pos.x);dot.setAttribute('cy',pos.z)
   if(unit.target===me)$('chase').textContent='POLIS · '+Math.round(gap)+' m'
  }
+ }
  world.draw(renderState,dt,now,race.patrol,race.t)
  const bend=approaching(road,p.s,p.v)
  const coast=(p.v*p.v-bend.entry*bend.entry)/34
  const advice=!bend.dir||p.drift||p.time||p.v<7?'':bend.dist<coast-p.v*.12?'Bromsa':
   p.v>bend.entry+1&&bend.dist<coast+p.v*.5?'Släpp gasen':bend.dist<Math.max(11,p.v*.45)&&bend.entry<32?'Sväng':''
- const warning=p.crash?(p.damage==='water'?'I vattnet!':p.damage==='out'?'Av vägen!':'Krock!'):
+ const warning=race.live&&now-lastReply>1650?'Svag anslutning …':p.crash?(p.damage==='water'?'I vattnet!':p.damage==='out'?'Av vägen!':'Krock!'):
   notice?.target===me?notice.message:
   p.off>.12?'Trottoar':!p.drift&&Math.abs(p.slide)>4?'Sladd!':
   advice?(bend.dir<0?'← '+advice:advice+' →'):''

@@ -2,7 +2,7 @@ import * as T from 'three'
 
 // Afternoon sun and a cached shadow map around the camera.
 const sunlight=[[-.79,.49],[.65,.43],[-.47,.74],[-.7,.48],[.64,.63],[.73,-.46]]
-export function daylight(root,road,k){
+export function daylight(root,road,k,live=false){
  const [x,z]=sunlight[k],direction=new T.Vector3(x,1,z).normalize()
  const sun=new T.DirectionalLight(0xffe6c6,2.95)
  const sky=new T.HemisphereLight(0xc0e1ff,0xffd5bd,1.43)
@@ -11,13 +11,14 @@ export function daylight(root,road,k){
  // leaves the central area, snapping to whole texels in the light's frame.
  sun.castShadow=true
  const shadow=sun.shadow,camera=shadow.camera
- Object.assign(camera,{left:-196,right:196,bottom:-196,top:196,near:1,far:800})
+ const span=live?135:196,pixels=live?1024:1792
+ Object.assign(camera,{left:-span,right:span,bottom:-span,top:span,near:1,far:800})
  camera.updateProjectionMatrix()
- shadow.mapSize.set(1792,1792)
+ shadow.mapSize.set(pixels,pixels)
  shadow.normalBias=.105;shadow.bias=-.00015
  const target=sun.target.position
  const basis=new T.Matrix4().lookAt(direction,new T.Vector3(),new T.Vector3(0,1,0))
- const inv=basis.clone().invert(),pixel=392/1792
+ const inv=basis.clone().invert(),pixel=2*span/pixels
  let ready=false
  function focus(p){
   if(ready&&p.distanceToSquared(target)<56*56)return false
@@ -29,7 +30,7 @@ export function daylight(root,road,k){
  }
  const start=road.samples[0]
  focus(new T.Vector3(start.x,start.y,start.z))
- root.fog=new T.FogExp2(0xf1f1f0,k===5?.00188:.0044)
+ root.fog=new T.FogExp2(0xf1f1f0,live?(k===5?.0035:.0064):k===5?.00188:.0044)
  return {sun,direction,focus}
 }
 

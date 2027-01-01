@@ -29,13 +29,20 @@ function batch(parent,cast=true,split=false,material=cast?matte:gloss){
  function shape(key,c,x,y,z,w,h,d,ry=0,rx=0,rz=0){
  temp.position.set(x,y,z);temp.scale.set(w,h,d);temp.rotation.set(rx,ry,rz,'YXZ');temp.updateMatrix()
  const m=temp.matrix.clone().premultiply(frame)
- const tile=split?':'+Math.floor(m.elements[12]/156)+':'+Math.floor(m.elements[14]/156):''
+ const span=typeof split==='number'?split:156
+ // Group each prop by its anchor so every part disappears together.
+ const anchor=typeof split==='number'?frame:m
+ const tile=split?':'+Math.floor(anchor.elements[12]/span)+':'+Math.floor(anchor.elements[14]/span):''
  ;(groups[key+tile]??=[]).push([m,new T.Color(c)])
  }
  function add(){
  for(const [key,items] of Object.entries(groups)){
  const mesh=new T.InstancedMesh(shapes[key.split(':')[0]],material,items.length)
  items.forEach(([m,c],i)=>{mesh.setMatrixAt(i,m);mesh.setColorAt(i,c)})
+ if(typeof split==='number'){
+  const [,x,z]=key.split(':')
+  mesh.userData.cell=[(+x+.5)*split,(+z+.5)*split]
+ }
  mesh.castShadow=cast;mesh.receiveShadow=true;parent.add(mesh)
  }
  }
@@ -70,6 +77,7 @@ function sign(parent,str,w,h,pos,angle=0,bg='#113377'){
  })
  const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map}))
  m.position.copy(pos);m.rotation.y=angle;parent.add(m)
+ return m
 }
 function kart(parent,i,number){
  const car=new T.Group();parent.add(car)
@@ -198,9 +206,10 @@ function kart(parent,i,number){
  }
  return {car,flames,stops,slip:0,rollWheels:wheels(car)}
 }
-function city(parent,r,k){
- const canopy=crowns(parent,texture)
- const {box,cyl,cone,roof,cap,ball,round,origin,add}=batch(parent,true,true)
+function city(parent,r,k,live){
+ const span=live?88:0
+ const canopy=crowns(parent,texture,span)
+ const {box,cyl,cone,roof,cap,ball,round,origin,add}=batch(parent,true,span||true)
  const iron=0x21334a,copper=0x367a71,cream=0xffebc3
  const palette=[[0xffdda2,0xf5c789,0xd99570,0xffdfa8,0xf2e5b7],[0xf5bb50,0xe98954,0xffd477,0xd95634,0xeeb671],[0xd68566,0xe3aa54,0xffbc8c,0xdc6746,0xffdf8d],[0xffe6c6,0xe2c688,0xe5bb8f,0xffd580],[0xe2a687,0xffddaa,0xe8c08f,0xdd8851,0xc3cfb2],[0xe2a266,0xe1cfb9,0xa95d46,0xffcf9a]][k]
  function place(s,x=0,angle=0,slope=false,lift=0){
@@ -208,7 +217,8 @@ function city(parent,r,k){
  }
  function localSign(str,w,h,x,y,z,bg){
  const m=localFrame
- sign(parent,str,w,h,v(x,y,z).applyAxisAngle(v(0,1,0),m.yaw).add(v(m.x,m.y,m.z)),m.yaw,bg)
+ const panel=sign(parent,str,w,h,v(x,y,z).applyAxisAngle(v(0,1,0),m.yaw).add(v(m.x,m.y,m.z)),m.yaw,bg)
+ if(live)panel.userData.cell=[m.x,m.z].map(a=>(Math.floor(a/span)+.5)*span)
  }
  let localFrame
  function tree(){
@@ -237,7 +247,7 @@ function city(parent,r,k){
  }
  horizon.add()
  if(k===5){
-  const parks=batch(parent,false,false,matte)
+  const parks=batch(parent,false,live,matte)
   distantGroves(r,cityData[k].parks,parks)
   parks.add()
  }
@@ -366,16 +376,28 @@ export function scene(canvas,r,me){
  renderer.shadowMap.autoUpdate=false
  }
  if(previous)previous()
- const root=new T.Scene(),road=roads[r.track]
+ const root=new T.Scene(),road=roads[r.track],live=!!r.round||!!r.live
  root.background=new T.Color(0x90dafa)
- const camera=new T.PerspectiveCamera(59,1,.15,r.track===5?1000:570)
- const {sun,direction,focus}=daylight(root,road,r.track)
+ const camera=new T.PerspectiveCamera(59,1,.15,live?(r.track===5?425:255):r.track===5?1000:570)
+ const {sun,direction,focus}=daylight(root,road,r.track,live)
  const dome=sky(root,direction),ripples=foundations(root,r.track,texture)
- streetscape(root,road,r.track,texture);city(root,road,r.track)
+ streetscape(root,road,r.track,texture)
+ // Only the road, sky, lights and vehicles need to be drawn twice in a chase.
+ if(live)for(const obj of root.children)obj.layers.enable(1)
+ city(root,road,r.track,live)
+ const tiles=root.children.filter(obj=>obj.userData.cell)
+ const lastCull=v(Infinity,0,Infinity)
  renderer.shadowMap.needsUpdate=true
  const cars=r.players.map(p=>kart(root,p.look,p.i+1))
  const police=policeCar(root,batch,vehicleShade,sign)
  const mirror=new T.PerspectiveCamera(29,3.5,.16,110)
+ if(live){
+  mirror.layers.set(1)
+  for(const {car} of [...cars,police])car.traverse(obj=>{
+   if(obj.isPointLight)obj.layers.disableAll()
+   else obj.layers.enable(1)
+  })
+ }
  const mirrorBox=document.getElementById('mirror')
  let mirrorRect
  const skidMarks=new T.InstancedMesh(new T.PlaneGeometry(.21,1.3),new T.MeshBasicMaterial({color:0x151721,transparent:true,opacity:.58,depthWrite:false}),180)
@@ -386,7 +408,7 @@ export function scene(canvas,r,me){
  const particles=Array.from({length:36},()=>{
  const m=new T.Mesh(new T.OctahedronGeometry(.11),new T.MeshBasicMaterial({color:yellow}));root.add(m);m.visible=false;return m
  })
- const pixelRatio=resolution()
+ const pixelRatio=resolution(live)
  let index=0,aspect,dim=''
  const dest=new T.Vector3(),behind=new T.Vector3()
  function draw(players,dt,now,patrol,time=0){
@@ -434,6 +456,13 @@ export function scene(canvas,r,me){
  if(!reduce&&self.hit>.12)camera.position.y+=Math.sin(now*.095)*self.hit*.31
  const intro=showOpening(time)
  if(intro)cityView(camera,r.track,time)
+ if(live&&camera.position.distanceToSquared(lastCull)>100){
+  lastCull.copy(camera.position)
+  for(const tile of tiles){
+   const [x,z]=tile.userData.cell
+   tile.visible=(lastCull.x-x)**2+(lastCull.z-z)**2<154**2
+  }
+ }
  if(focus(camera.position))renderer.shadowMap.needsUpdate=true
  camera.updateProjectionMatrix();camera.updateMatrixWorld();dome.position.copy(camera.position)
  for(const p of players){
@@ -453,7 +482,7 @@ export function scene(canvas,r,me){
  }
  const delta=((p.s-self.s+road.len*4.5)%road.len)-road.len*.5
  const blocksView=delta< -1.35&&delta> -14&&Math.abs(self.x-p.x)<2.1
- car.visible=!p.left&&!p.time&&(p.i===me||(!blocksView&&car.position.distanceTo(camera.position)>5.95))
+ car.visible=!p.left&&(!p.time||p.i===me)&&(p.i===me||(!blocksView&&car.position.distanceTo(camera.position)>5.95))
  const tail=p.drift?(p.driftSide||Math.sign(p.steer))*(p.counter?.12:.42):0
  state.slip+=(tail-state.slip)*mix(p.counter?18:11)
  const spin=((p.impactDuration||.72)-p.crash)*3*Math.sign(p.x)

@@ -2,7 +2,8 @@ import * as T from 'three'
 
 // One cutout cluster repeated around a volume, with soft normals radiating
 // from the crown. The holes between leaves also break up the cast shadow.
-export function crowns(root,texture){
+export function crowns(root,texture,span=0){
+ const width=span||126
  let seed=6841
  const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
  const leaves=texture(256,256,c=>{
@@ -41,7 +42,7 @@ export function crowns(root,texture){
  const cells=new Map()
  return {
   place(x,y,z){
-   const key=Math.floor(x/126)*1000+Math.floor(z/126)
+   const key=Math.floor(x/width)+':'+Math.floor(z/width)
    if(!cells.has(key))cells.set(key,[])
    const height=.91+random()*.2,breadth=.86+random()*.22
    const matrix=new T.Matrix4().makeRotationY(random()*6.28).scale(new T.Vector3(breadth,height,breadth))
@@ -49,10 +50,11 @@ export function crowns(root,texture){
    cells.get(key).push([matrix,new T.Color([0x90ba4c,0x82ad48,0xb0c943,0x80b453][Math.floor(random()*4)])])
   },
   finish(){
-   for(const list of cells.values()){
+   for(const [key,list] of cells){
     const mesh=new T.InstancedMesh(geo,mat,list.length)
     list.forEach(([m,tint],i)=>{mesh.setMatrixAt(i,m);mesh.setColorAt(i,tint)})
     mesh.castShadow=mesh.receiveShadow=mesh.userData.ownGeometry=true
+    if(span)mesh.userData.cell=key.split(':').map(n=>(+n+.5)*span)
     root.add(mesh)
    }
   }

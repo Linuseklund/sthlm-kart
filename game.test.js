@@ -575,3 +575,118 @@ test('Adaptive mobile resolution falls on slow frames, recovers and limits pixel
  assert.equal(ratio(844,390,3,.6),2)
  assert.ok(3840*2160*ratio(3840,2160,2,.016)**2<=1620001)
 })
+
+import {predict,frameAt,appendInput} from './src/realtime.js'
+test('Four drivers keep steering through 900 ms of lag and converge on the same finish times',async t=>{
+ let now=100000
+ t.mock.method(Date,'now',()=>now)
+ const call=server(),host=await call('create',{protocol:2,name:'A',look:0,track:0})
+ const {code}=host,others=await Promise.all([1,2,3].map(look=>call('join',{name:'P'+look,look,code,protocol:2})))
+ const users=[host,...others].map(({key},me)=>({code,key,me,session:me+1,protocol:2,live:true,round:1,input:1}))
+ const start=await call('start',{...users[0],round:0})
+ assert.equal(start.live,true)
+ assert.ok((await call('sync',{...users[0],key:'bad'})).error)
+ const sync=(frame,changes=[])=>Promise.all(users.map(u=>call('sync',{...u,frame,changes})))
+ now=start.start-500
+ const snapshots=await sync(0,[[0,1,1]])
+ const commands=[[21,5,2],[34,9,3],[45,1,4],[49,5,5],[49,1,6]]
+ const local=snapshots.map(s=>predict(s,commands,.9))
+ for(const [i,s] of local.entries()){
+  assert.ok(s.players[i].v>14)
+  assert.ok(Math.abs(s.players[i].x-snapshots[i].players[i].x)>.12)
+ }
+ now=start.start+1250
+ const replies=await sync(75,commands)
+ for(const [i,s] of replies.entries()){
+  const a=local[i].players[i],b=predict(s,[],.9).players[i]
+  assert.deepEqual([a.s,a.x,a.steer],[b.s,b.x,b.steer])
+  assert.equal(s.players[i].session,undefined)
+  assert.equal(s.events,undefined)
+ }
+ // Retransmission after losing the response cannot apply the tap twice.
+ now+=200
+ await sync(87,commands)
+ now=start.start+2100
+ const confirmed=await sync(126)
+ for(const [i,s] of confirmed.entries()){
+  const a=local[i].players[i],b=s.players[i]
+  assert.deepEqual([a.s,a.x,a.steer],[b.s,b.x,b.steer])
+ }
+ let states
+ for(let i=0;i<500;i++){
+  now+=500
+  states=await sync(frameAt((now-start.start)/1000))
+  if(states.every(s=>s.stage==='done'))break
+ }
+ for(const s of states){
+  assert.ok(s.players.every(p=>p.time>0))
+  assert.deepEqual(s.players.map(p=>p.time),states[0].players.map(p=>p.time))
+ }
+ const next=await call('again',{...users[0],track:2})
+ assert.equal(next.stage,'lobby')
+ assert.equal((await call('start',{...users[0],round:next.round})).live,true)
+})
+test('Steering between request and reply is replayed with throttle still held',()=>{
+ let frame=0
+ const controls=inputs(()=>frame)
+ controls.set('gas',1)
+ const initial=controls.packet()
+ const snapshot={t:0,track:3,me:0,players:[driver('Ada',0,0)]}
+ appendInput(snapshot.players[0],0,1)
+ frame=25
+ controls.set('thumb',stickInput(-.8))
+ frame=38
+ controls.set('thumb',0)
+ controls.ack(initial.serial)
+ assert.deepEqual(controls.history().map(e=>e[0]),[25,38])
+ const view=predict(snapshot,controls.history(),1.1)
+ assert.equal(view.players[0].input,1)
+ assert.ok(view.players[0].x<snapshot.players[0].x-.4)
+ assert.equal(snapshot.t,0)
+})
+test('Mixed versions use the compatible protocol',async()=>{
+ const call=server(),{code,key}=await call('create',{protocol:2,name:'P',look:0,track:2})
+ await call('join',{code,name:'Q',look:1})
+ assert.equal((await call('start',{code,key})).live,false)
+})
+test('Multiplayer limits GPU load on very slow devices and can recover',()=>{
+ const ratio=resolution(true)
+ const initial=ratio(844,390,3,0)
+ assert.ok(initial<=1.1)
+ for(let i=0;i<28;i++)ratio(844,390,3,.25)
+ assert.ok(ratio(844,390,3,.25)<initial)
+ for(let i=0;i<1500;i++)ratio(844,390,3,.016)
+ const restored=ratio(844,390,3,.016)
+ assert.ok(restored>initial&&844*390*restored**2<=600001)
+})
+test('Analog steering under sustained lag preserves the initial throttle and direction',()=>{
+ let frame=0
+ const c=inputs(()=>frame),snapshot={track:0,t:0,me:0,players:[driver('Ada',0,0)]}
+ const full=structuredClone(snapshot)
+ c.set(1,1);appendInput(full.players[0],0,1)
+ for(frame=1;frame<55;frame++){
+  const value=stickInput(-1+Math.abs(frame-27)/30)
+  c.set(2,value);appendInput(full.players[0],frame,1|value)
+ }
+ c.set(2,0);appendInput(full.players[0],frame,1)
+ advance(full,1)
+ const packet=c.packet()
+ assert.equal(packet.changes.length,24)
+ assert.deepEqual(packet.changes[0],[0,1,1])
+ assert.equal(packet.changes.at(-1)[1],1)
+ const predicted=predict(snapshot,packet.changes,1)
+ for(const field of ['s','x'])assert.ok(Math.abs(predicted.players[0][field]-full.players[0][field])<.15)
+})
+import {commit,event} from './src/realtime.js'
+test('Early winner stays host while polling results, idle peer disconnects',()=>{
+ const players=[0,1,2].map(i=>({...driver('P',i,i),last:100000}))
+ const r={host:0,track:0,t:100,start:0,stage:'race',players}
+ players[0].time=99
+ for(let now=101000;now<=132000;now+=1000){
+  r.events=[0,1].map(me=>event({me,input:0,frame:now*.06},now))
+  commit(r,now)
+  assert.equal(r.host,0)
+ }
+ assert.equal(players[2].left,true)
+ assert.equal(players[0].last,132000)
+})
