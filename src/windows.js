@@ -39,7 +39,7 @@ export function windowWall(k,variant,width,height,at,stone,trim,solid,bars){
    trim.quad(p(right,bottom),p(right,top),p(left,top),p(left,bottom),depth?0x233d50:solid)
    return
   }
-  const put=(u,v)=>stone.vertex(...p(u,v),0,(sx+.004+.992*u)/4,1-(sy+.004+.992*v)/3)
+  const put=(u,v)=>stone.vertex(...p(u,v),0,(sx+.004+.992*u)/4,1-(sy+.004+.992*v)/3,depth?'glass':'plaster')
   put(right,bottom);put(right,top);put(left,top);put(right,bottom);put(left,top);put(left,bottom)
  }
  const n=variant<8?facadeOrder[k][variant<4?variant:(variant+2)%4]:4

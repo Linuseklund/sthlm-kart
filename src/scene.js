@@ -1,3 +1,4 @@
+import {pbr,packed,finishFor,setFinish} from './materials.js'
 import {facadeInstances} from './facade-instances.js'
 import {pavingInstances} from './paving.js'
 import {springInstances} from './springs.js'
@@ -9,6 +10,7 @@ import {crowns,distantGroves} from './foliage.js'
 import {wheels} from './wheels.js'
 import {furniture,kerbTrees} from './furniture.js'
 import * as T from 'three'
+import {environment} from './environment.js'
 import {daylight,vehicleShade,sky} from './light.js'
 import {frontage} from './details.js'
 import {cityData} from './cartography.js'
@@ -24,8 +26,8 @@ const PI=Math.PI,TAU=2*PI
 const v=(x,y,z)=>new T.Vector3(x,y,z)
 const white=0xfff8dd,black=0x182137,red=0xe62927,yellow=0xffc526,blue=0x056ecc
 const shapes={box:new T.BoxGeometry(),ball:new T.DodecahedronGeometry(.5),round:new T.SphereGeometry(.5,12,8),tube:new T.CylinderGeometry(.5,.5,1,12),cone:new T.CylinderGeometry(.03,.5,1,8),roof:new T.CylinderGeometry(.32,.54,1,4,1,false,Math.PI/4),cap:new T.CylinderGeometry(.5,.27,1,24)}
-const matte=new T.MeshLambertMaterial({flatShading:true})
-const gloss=new T.MeshPhongMaterial({shininess:27,specular:0x44424a,flatShading:true})
+const matte=pbr('stone',{flatShading:true},true)
+const gloss=pbr('cloth',{flatShading:true},true,true)
 function batch(parent,cast=true,split=false,material=cast?matte:gloss){
  const groups={},temp=new T.Object3D(),frame=new T.Matrix4(),euler=new T.Euler(),quat=new T.Quaternion()
  function origin(x=0,y=0,z=0,ry=0,rx=0,scale=1){
@@ -38,11 +40,21 @@ function batch(parent,cast=true,split=false,material=cast?matte:gloss){
  // Group each prop by its anchor so every part disappears together.
  const anchor=typeof split==='number'?frame:m
  const tile=split?':'+Math.floor(anchor.elements[12]/span)+':'+Math.floor(anchor.elements[14]/span):''
- ;(groups[key+tile]??=[]).push([m,new T.Color(c)])
+ ;(groups[key+tile]??=[]).push([m,new T.Color(c),finishFor(c,material===gloss?'cloth':'stone')])
  }
  function add(){
  for(const [key,items] of Object.entries(groups)){
- const mesh=new T.InstancedMesh(shapes[key.split(':')[0]],material,items.length)
+ const base=shapes[key.split(':')[0]]
+ const mixed=material===matte||material===gloss
+ // A lightweight geometry wrapper shares all source vertex attributes.
+ // Only the material parameters differ per instance.
+ const geometry=mixed?new T.BufferGeometry().setIndex(base.index):base
+ if(mixed){
+  for(const name in base.attributes)geometry.setAttribute(name,base.attributes[name])
+  setFinish(geometry,items.flatMap(([, ,type])=>packed(type)),true)
+ }
+ const mesh=new T.InstancedMesh(geometry,material,items.length)
+ mesh.userData.ownGeometry=mixed
  items.forEach(([m,c],i)=>{mesh.setMatrixAt(i,m);mesh.setColorAt(i,c)})
  if(typeof split==='number'){
   const [,x,z]=key.split(':')
@@ -80,7 +92,7 @@ function sign(parent,str,w,h,pos,angle=0,bg='#113377'){
  }
  c.fillStyle='white';c.font='bold 95px sans-serif';c.textAlign='center';c.fillText(str,x/2,106,x-60)
  })
- const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map}))
+ const m=new T.Mesh(new T.PlaneGeometry(w,h),pbr('paint',{map}))
  m.position.copy(pos);m.rotation.y=angle;parent.add(m)
  return m
 }
@@ -343,7 +355,8 @@ export function scene(canvas,r,me){
  root.background=new T.Color(0x90dafa)
  const camera=new T.PerspectiveCamera(59,1,.15,live?(r.track===5?425:255):r.track===5?1000:570)
  const {sun,direction,focus}=daylight(root,road,r.track,live)
- const dome=sky(root,direction),ripples=foundations(root,r.track,texture)
+ environment.farLimit.value=camera.far
+ const dome=sky(root),ripples=foundations(root,r.track,texture)
  streetscape(root,road,r.track,texture)
  // Only the road, sky, lights and vehicles need to be drawn twice in a chase.
  if(live)for(const obj of root.children)obj.layers.enable(1)
@@ -422,6 +435,7 @@ export function scene(canvas,r,me){
  const intro=showOpening(time)
  if(intro)cityView(camera,r.track,time)
  const low=live&&ratio<.87
+ environment.airSteps.value=low?3:live?4:6
  updateFacade(camera,low)
  updatePaving(self.s,low)
  if(live&&camera.position.distanceToSquared(lastCull)>100){

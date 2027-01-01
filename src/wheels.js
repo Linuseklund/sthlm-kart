@@ -1,15 +1,18 @@
+import {pbr,packed,finishFor,setFinish} from './materials.js'
 import * as T from 'three'
 import {kartSize as size} from './dimensions.js'
 
 // Revolve a tyre cross-section about the axle, including bead and shoulder.
 // One instanced draw handles both sizes, with an independent rolling radius.
 function buildWheel(){
+ const codes=[]
  const data={position:[],normal:[],color:[]}
  function part(base,tint){
   const g=base.toNonIndexed(),c=new T.Color(tint)
+  const code=packed(finishFor(tint,'iron'))
   data.position.push(...g.attributes.position.array)
   data.normal.push(...g.attributes.normal.array)
-  for(let i=0;i<g.attributes.position.count;i++)data.color.push(c.r,c.g,c.b)
+  for(let i=0;i<g.attributes.position.count;i++){data.color.push(c.r,c.g,c.b);codes.push(...code)}
  }
  function turn(profile,color){
   const points=profile.map(([x,r])=>new T.Vector2(r,-x))
@@ -24,10 +27,11 @@ function buildWheel(){
  }
  const geo=new T.BufferGeometry()
  for(const [name,array] of Object.entries(data))geo.setAttribute(name,new T.Float32BufferAttribute(array,3))
+ setFinish(geo,codes)
  return geo
 }
 let geometry
-const enamel=new T.MeshPhongMaterial({vertexColors:true,shininess:22,specular:0x323137})
+const enamel=pbr('rubber',{vertexColors:true},true,true)
 export function wheels(car){
  const mesh=new T.InstancedMesh(geometry??=buildWheel(),enamel,4)
  mesh.receiveShadow=true

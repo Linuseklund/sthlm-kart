@@ -1,3 +1,4 @@
+import {pbr} from './materials.js'
 import {stoneStreet} from './paving.js'
 import {facadeOrder} from './windows.js'
 import * as T from 'three'
@@ -241,9 +242,11 @@ export function streetscape(parent,r,k,texture){
   strip(s+3,x+turn*.75-.62,x+turn*.75+.62,0xe9e5d6,.028,3,x+turn*1.5,x+turn*1.5)
   s+=56
  }
- const materials=Array.from({length:4},(_,i)=>new T.MeshLambertMaterial({map:i<3?groundTexture(texture,i):null,vertexColors:true,side:T.DoubleSide}))
+ const materials=Array.from({length:4},(_,i)=>pbr(i?'stone':'asphalt',{map:i<3?groundTexture(texture,i):null,vertexColors:true,side:T.DoubleSide}))
  // Finer aggregate and a faint blue-grey sheen at grazing angles.
+ const roadShader=materials[0].onBeforeCompile
  materials[0].onBeforeCompile=shader=>{
+  roadShader(shader)
   shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
    #include <map_fragment>
    vec3 grains=texture2D(map,vMapUv*3.23).rgb;

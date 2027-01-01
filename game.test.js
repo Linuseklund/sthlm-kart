@@ -323,7 +323,7 @@ test('The column of Svampen and the tram block the kart at their mapped offsets'
 test('Every lane, bridge and sidewalk stays within the sun shadow map',()=>{
  for(const [k,road] of roads.entries()){
   const {sun,direction,focus}=daylight(new Scene(),road,k)
-  assert.ok(direction.y>.5)
+  assert.ok(Math.abs(Math.asin(direction.y)*180/Math.PI-7)<1e-8)
   const p=new Vector3()
   for(const a of road.samples)for(const edge of [-18,18]){
    focus(p.set(a.x,a.y,a.z))
@@ -753,7 +753,7 @@ test('Windows are recessed in the mesh with real reveals and projecting sills',(
   assert.ok(panes.some(([,y,d])=>y<4&&d<=-.2))
   assert.ok(panes.some(([,y,d])=>y>5&&d<=-.2))
   assert.ok(trim.some(([,,d])=>d>0)&&trim.some(([,,d])=>d<0))
-  assert.ok(panes.flat().every(Number.isFinite))
+  assert.ok(panes.every(p=>p.slice(0,6).every(Number.isFinite)&&p[6]===(p[2]<0?'glass':'plaster')))
  }
 })
 import {pavingInstances} from './src/paving.js'
@@ -831,4 +831,58 @@ test('One helix geometry follows the rear mounts on four karts',()=>{
  assert.equal(mesh.count,4)
  assert.ok(Math.abs(after.elements[12]-before.elements[12]-2)<.00001)
  assert.ok(mesh.geometry.parameters.path.getPoint(.5).length()>.1)
+})
+
+import {BufferGeometry,ShaderLib} from 'three'
+import {environment,skylight} from './src/environment.js'
+import {finishes,packed,pbr,setFinish} from './src/materials.js'
+import lightAtlas from './src/geo/lighting.json' with {type:'json'}
+
+test('The sky and the indirect light atlas cover every course at street level',()=>{
+ const sh=skylight().sh
+ const up=sh.getIrradianceAt(new Vector3(0,1,0),new Vector3())
+ const down=sh.getIrradianceAt(new Vector3(0,-1,0),new Vector3())
+ assert.ok(up.z>up.x&&up.y>down.y)
+ const {size,step,bounds}=lightAtlas
+ for(const [k,road] of roads.entries()){
+  daylight(new Scene(),road,k,true)
+  const [x,z,u,v,w,h]=bounds[k]
+  assert.deepEqual(environment.field.value.toArray(),[x,z,u,v])
+  assert.deepEqual(environment.limits.value.toArray(),[w,h])
+  assert.ok(u+w<=size&&v+h<=size&&u%2===0&&v%2===0)
+  for(const sample of road.samples){
+   assert.ok(sample.x>x+20&&sample.x<x+w*step-20)
+   assert.ok(sample.z>z+20&&sample.z<z+h*step-20)
+  }
+  for(const [,,a,b,c,d] of bounds.slice(0,k))assert.ok(u+w<=a||a+c<=u||v+h<=b||b+d<=v)
+ }
+})
+test('Paint, glass and masonry keep their physical properties in a shared instance batch',()=>{
+ const names=Object.keys(finishes),g=new BufferGeometry()
+ setFinish(g,names.flatMap(name=>packed(name,.62)),true)
+ const attr=g.attributes.finish
+ assert.ok(attr.isInstancedBufferAttribute&&attr.normalized&&attr.count===names.length)
+ assert.ok(finishes.glass[0]<finishes.plaster[0]&&finishes.steel[1]>finishes.copper[1])
+ for(const [i,name] of names.entries()){
+  const [r,m,k]=finishes[name]
+  assert.ok(Math.abs(attr.getX(i)-r)<.002&&Math.abs(attr.getY(i)-m)<.002)
+  assert.ok(Math.round(attr.getZ(i)*255)===k&&Math.abs(attr.getW(i)-.62)<.002)
+ }
+})
+test('The standard shader includes shadows through the air and water only where mapped',()=>{
+ const shader={...ShaderLib.standard,uniforms:{}}
+ pbr('plaster',{},true).onBeforeCompile(shader)
+ for(const name of ['waterMask','evening','settingSun','cityLight','airSteps'])assert.equal(shader.uniforms[name],environment[name])
+ assert.match(shader.vertexShader,/attribute vec4 finish/)
+ assert.match(shader.fragmentShader,/textureLod\(waterMask,vec2\(uv.x,1.-uv.y\)/)
+ assert.match(shader.fragmentShader,/texture2DCompare\(directionalShadowMap\[0\]/)
+ assert.match(shader.fragmentShader,/outgoingLight=throughAir/)
+ assert.match(shader.fragmentShader,/gap\*radius/)
+})
+
+test('The mist mask contains all mapped shores with a dry margin for texture clamping',()=>{
+ const [x,z,width,height]=environment.waterBox.value.toArray()
+ for(const city of cityData)for(const rings of city.water)for(const ring of rings){
+  for(const [a,b] of points(ring))assert.ok(a-x>=39&&a<x+width-39&&b-z>=39&&b<z+height-39)
+ }
 })

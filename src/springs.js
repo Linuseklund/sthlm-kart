@@ -1,3 +1,4 @@
+import {pbr} from './materials.js'
 import * as T from 'three'
 import {instances,variation} from './instances.js'
 
@@ -13,7 +14,7 @@ class Coil extends T.Curve {
 }
 export function springInstances(parent,cars){
  const model=new T.TubeGeometry(new Coil(),66,.004,5)
- const pool=instances(parent,'Fjädrar',model,cars.length*2,new T.MeshPhongMaterial({shininess:54,specular:0x757575}))
+ const pool=instances(parent,'Fjädrar',model,cars.length*2,pbr('brass',{},false,true))
  const {mesh}=pool
  const axis=new T.Vector3(0,1,0),m=new T.Matrix4()
  const pairs=cars.map(({car},index)=>[-1,1].map(side=>{

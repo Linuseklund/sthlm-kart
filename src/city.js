@@ -1,3 +1,4 @@
+import {pbr,finishFor,packed,setFinish} from './materials.js'
 import {pitchedRoof} from './roof.js'
 import {windowWall} from './windows.js'
 import * as T from 'three'
@@ -7,9 +8,17 @@ import {facades,groundTexture} from './architecture.js'
 // Partition the extrusions, including courtyards, into batches that can be
 // culled independently. Coordinates are shared with the atlas and collision data.
 function surface(parent,material,cast=false){
+ const codes=[]
+ let eave=Infinity
  const positions=[],colors=[],uv=[]
  const color=new T.Color()
- function vertex(x,y,z,c,u=0,v=0){
+ function vertex(x,y,z,c,u=0,v=0,kind){
+  if(cast){
+   const below=eave-y
+   const occlusion=below>=0?1-.37*Math.max(0,1-below/1.08)**2:1
+   const recess=kind==='glass'?.77:[0xb7a58d,0xc0ad95,0x897864].includes(c)?.63:1
+   codes.push(...packed(kind||finishFor(c,'plaster'),occlusion*recess))
+  }
   positions.push(x,y,z)
   if(material.vertexColors){color.set(c);colors.push(color.r,color.g,color.b)}
   if(material.map)uv.push(u,v)
@@ -31,17 +40,18 @@ function surface(parent,material,cast=false){
   for(const [key,data,size] of [['position',positions,3],['color',colors,3],['uv',uv,2]]){
    if(data.length)g.setAttribute(key,new T.Float32BufferAttribute(data,size))
   }
+  if(cast)setFinish(g,codes)
   g.computeVertexNormals()
   const mesh=new T.Mesh(g,material)
   mesh.receiveShadow=true;mesh.castShadow=cast;parent.add(mesh)
  }
- return {vertex,quad,top,finish}
+ return {vertex,quad,top,finish,setEave(y){eave=y}}
 }
 export function foundations(root,k,texture){
- const data=cityData[k],material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
+ const data=cityData[k],material=pbr('stone',{vertexColors:true,side:T.DoubleSide})
  // Extend the granite paving out to the actual buildings and across
  // the squares. Use a single world-space scale for the side streets too.
- const stone=new T.MeshLambertMaterial({map:groundTexture(texture,3),side:T.DoubleSide})
+ const stone=pbr('stone',{map:groundTexture(texture,3),side:T.DoubleSide})
  stone.map.anisotropy=1
  const paving=surface(root,stone)
  const ground=surface(root,material)
@@ -74,8 +84,10 @@ export function foundations(root,k,texture){
  })
  map.wrapS=map.wrapT=T.RepeatWrapping
  // Combine two scales of wind ripples with a bright horizon reflection.
- const lake=new T.MeshLambertMaterial({map,side:T.DoubleSide})
+ const lake=pbr('water',{map,side:T.DoubleSide})
+ const waterShader=lake.onBeforeCompile
  lake.onBeforeCompile=shader=>{
+  waterShader(shader)
   shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
    #include <map_fragment>
    vec2 waterUV=vMapUv;
@@ -83,7 +95,7 @@ export function foundations(root,k,texture){
    float ripples=sin(waterUV.y*45.+sin(waterUV.x*8.))*.5+
                  sin(waterUV.y*97.+waterUV.x*12.+sin(waterUV.x*17.))*.5;
    float sparkle=smoothstep(.72,1.,ripples)*(1.-smoothstep(20.,95.,length(vViewPosition)));
-   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.32,.68,.94),.7*farSky)+(.043*ripples+sparkle*.52)*(1.-smoothstep(40.,115.,length(vViewPosition)));
+   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.227,.49,.79),.54*farSky)+(.043*ripples+sparkle*.18)*(1.-smoothstep(40.,115.,length(vViewPosition)));
   `)
  }
  const water=surface(root,lake)
@@ -96,22 +108,8 @@ const masonry=new Map([[29368,0x99422d],[23841420,0xad5237],[8049504,0xc17a42],[
 const portals=new Set([27738968,37265280,176206633,1350678181])
 export function buildings(parent,k,palette,texture,detail,ornaments){
  const tiles=facades(parent,k,palette,texture)
- const wall=new T.MeshLambertMaterial({map:tiles})
- // Cool panes pick up sky light at grazing angles. Keep the warm plaster
- // and the brass lettering matte, without drawing a second reflection pass.
- wall.onBeforeCompile=shader=>{
-  shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
-   #include <map_fragment>
-   vec3 tint=diffuseColor.rgb;
-   float glass=smoothstep(.011,.078,tint.b-tint.r)*(1.-smoothstep(.21,.6,tint.r));
-   vec3 eye=normalize(vViewPosition);
-   vec3 reflected=inverseTransformDirection(reflect(-eye,normalize(vNormal)),viewMatrix);
-   float gleam=.035+.17*pow(1.-abs(dot(eye,normalize(vNormal))),3.);
-   float sky=smoothstep(-.12,.28,reflected.y);
-   diffuseColor.rgb+=glass*gleam*mix(vec3(.24,.34,.43),vec3(.69,.85,.96),sky);
-  `)
- }
- const trim=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
+ const wall=pbr('plaster',{map:tiles},true)
+ const trim=pbr('plaster',{vertexColors:true,side:T.DoubleSide},true)
  const batches=new Map()
  // Keep only one block's expanded vertex arrays in memory at a time.
  for(const building of cityData[k].buildings){
@@ -127,6 +125,7 @@ export function buildings(parent,k,palette,texture,detail,ornaments){
    const base=k===5&&portals.has(id)?7:-.36
    const height=Math.max(base+3,id===152108308?4:decimeters/10)
    const h=height-Math.min(2.4,(height-base)*.13)
+   stone.setEave(h);roof.setEave(h)
    const cap=[0x414553,0x346861,0x444146,0x48525c,0x6a483d][id%5]
    const solid=masonry.get(id)
    const variant=id===1347941204?0:id===1347941213?3:id%12
@@ -200,8 +199,11 @@ export function buildings(parent,k,palette,texture,detail,ornaments){
 // Distant shores use one instanced material. Window frequency follows the
 // size of each block, fading out when a pane is smaller than a pixel.
 export function skyline(){
- const wall=new T.MeshLambertMaterial()
+ const wall=pbr('plaster')
+ wall.customProgramCacheKey=()=>'skyline'
+ const skylineShader=wall.onBeforeCompile
  wall.onBeforeCompile=shader=>{
+  skylineShader(shader)
   shader.vertexShader='varying vec3 blockFace;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
    #include <begin_vertex>
    float width=mix(length(instanceMatrix[0].xyz),length(instanceMatrix[2].xyz),abs(normal.x));

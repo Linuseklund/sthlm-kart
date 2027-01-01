@@ -55,6 +55,24 @@ En enhet motsvarar en meter. Förebilden är en vuxen tävlingskart. Modellmått
 
 Taket följer husets ytterväggar och öppningar för innergårdar. Programmet beräknar takfall, taklister och murade skorstenar från konturen. På större fasadytor längs banan ligger glaset upp till 21 cm innanför väggen. Takvinklar, skorstenarnas placering och fönsterdjup är modellval. Enklare fasader används på avstånd.
 
+Gatsten, fönsterspröjs, listverk, skorstenskrön och kartens fjädrar ritas med instancing. Varje sort delar en modell och får små variationer med bestämda slumptal så att de ser likadana ut för alla förare. Spelet byter ut detaljerna runt kameran under färden. Ytorna har egna värden för färg, råhet och metallhalt. Ett gemensamt texturmönster ger puts, ärgad koppar, asfalt och lack olika slags slitage.
+
+## Kvällsljus och dimma
+
+Himlen bygger på [Evening Road 01 (Pure Sky)](https://polyhaven.com/a/evening_road_01_puresky) från Poly Haven, fotograferad av Sergej Majboroda och bearbetad av Jarod Guest (CC0). Panoramat ger både reflektioner och färgat omgivningsljus. Solen står 7° över horisonten i västnordväst (294°). En lokal skuggkarta ger skarpare skuggor vid kontakt och bredare kanter längre bort. Rörliga fordon har förenklade projektioner på körbanan.
+
+Ljus från himlen och en varm ljusstuds från solbelysta väggar förberäknas utifrån byggnaderna. Diset blir tätare med avståndet och dimman avtar med höjden över kartans vatten. Spelet tar tre till sex prover längs siktlinjen mot solens skuggkarta för att uppskatta hur husen skuggar luften. På nära håll används en enklare beräkning.
+
+För att generera om ljuset behövs ImageMagick med kommandot `convert` och panoramats HDR-fil i 2K. De färdiga filerna ingår i projektet. Kör de två sista stegen igen om kartan ändras.
+
+```sh
+node tools/sky.mjs evening_road_01_puresky_2k.hdr
+node tools/bounce.mjs
+node tools/water.mjs
+npm test
+npm run build
+```
+
 ## Kör på eget nätverk
 
 Installera Node.js 24. Kör `npm ci` och `npm run dev` i projektmappen. Öppna den utskrivna adressen för datorns lokala nätverk (t.ex. http://192.168.1.20:3000) på mobilerna som är anslutna till samma wifi. Spelet behöver en modern webbläsare med WebGL 2. Den lokala servern sparar rum i minnet och fungerar utan internet när beroendena installerats.

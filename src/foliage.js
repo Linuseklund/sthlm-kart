@@ -1,3 +1,4 @@
+import {pbr} from './materials.js'
 import * as T from 'three'
 
 // One cutout cluster repeated around a volume, with soft normals radiating
@@ -18,7 +19,7 @@ export function crowns(root,texture,span=0){
    }
   }
  })
- const mat=new T.MeshLambertMaterial({map:leaves,vertexColors:true,alphaTest:.39,side:T.DoubleSide})
+ const mat=pbr('leaf',{map:leaves,vertexColors:true,alphaTest:.39,side:T.DoubleSide})
  const vertices=[],normal=[],color=[],texcoords=[]
  for(let i=0;i<36;i++){
   const h=1-(i+.5)/18,a=i*2.39996,u=Math.sqrt(1-h*h)

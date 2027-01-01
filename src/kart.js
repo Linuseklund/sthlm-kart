@@ -1,3 +1,4 @@
+import {pbr,packed,finishFor,setFinish} from './materials.js'
 import * as T from 'three'
 import {kartSize as size} from './dimensions.js'
 
@@ -22,14 +23,14 @@ function skin(stations,x,exponent){
  return g
 }
 export function chassis(color){
- const positions=[],normals=[],colors=[]
+ const positions=[],normals=[],colors=[],codes=[]
  const black=0x141721,rubber=0x252731,steel=0x89969f,gold=0xffbd19,white=0xfff5dc
  function paint(c,geo){
   const g=geo.index?geo.toNonIndexed():geo
-  const tone=new T.Color(c)
+  const tone=new T.Color(c),code=packed(finishFor(c,c===0x192442?'cloth':'paint'))
   positions.push(...g.attributes.position.array)
   normals.push(...g.attributes.normal.array)
-  for(let i=0;i<g.attributes.position.count;i++)colors.push(tone.r,tone.g,tone.b)
+  for(let i=0;i<g.attributes.position.count;i++){colors.push(tone.r,tone.g,tone.b);codes.push(...code)}
  }
  function tube(c,r,path){
   const points=path.map(a=>new T.Vector3(...a))
@@ -92,13 +93,14 @@ export function chassis(color){
  body(color,[[.759,.103,.365,.124],[.803,.159,.36,.15],[.848,.146,.346,.137]])
  const geometry=new T.BufferGeometry()
  for(const [name,data] of [['position',positions],['normal',normals],['color',colors]])geometry.setAttribute(name,new T.Float32BufferAttribute(data,3))
+ setFinish(geometry,codes)
  return geometry
 }
 export function mountChassis(car,color,numberMap){
- const shell=new T.Mesh(chassis(color),new T.MeshPhongMaterial({vertexColors:true,shininess:27,specular:0x454954}))
+ const shell=new T.Mesh(chassis(color),pbr('paint',{vertexColors:true},true,true))
  shell.receiveShadow=true
  car.add(shell)
- const plate=new T.Mesh(new T.CircleGeometry(.122,32),new T.MeshBasicMaterial({map:numberMap}))
+ const plate=new T.Mesh(new T.CircleGeometry(.122,32),pbr('paint',{map:numberMap},false,true))
  plate.position.set(0,.35,.85);car.add(plate)
  const front=plate.clone()
  front.scale.setScalar(.78);front.rotation.set(-1.12,Math.PI,0,'YXZ')

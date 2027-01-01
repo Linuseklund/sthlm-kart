@@ -1,3 +1,4 @@
+import {pbr} from './materials.js'
 import * as T from 'three'
 import {instances,records,variation} from './instances.js'
 
@@ -26,7 +27,7 @@ const cross=.3125,run=.15625
 export function pavingInstances(parent,road,live){
  const {len,street,samples,k}=road
  const range=live?12:19
- const stones=instances(parent,'Gatsten',sett(),live?6400:9200,new T.MeshLambertMaterial({flatShading:true}))
+ const stones=instances(parent,'Gatsten',sett(),live?6400:9200,pbr('stone',{flatShading:true}))
  const matrix=new T.Matrix4(),color=new T.Color()
  const right=new T.Vector3(),up=new T.Vector3(),back=new T.Vector3()
  const cache=new Map(),active=[]

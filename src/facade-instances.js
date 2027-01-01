@@ -1,3 +1,4 @@
+import {pbr} from './materials.js'
 import * as T from 'three'
 import {instances,profile,records,variation} from './instances.js'
 
@@ -23,11 +24,11 @@ function pot(){
 }
 
 export function facadeInstances(parent,live){
- const plaster=new T.MeshLambertMaterial({flatShading:true})
+ const plaster=pbr('plaster',{flatShading:true})
  const pools={
-  bars:instances(parent,'Spröjs',profile([[-.5,0],[-.37,1],[.37,1],[.5,0]]),live?3200:5200,plaster),
+  bars:instances(parent,'Spröjs',profile([[-.5,0],[-.37,1],[.37,1],[.5,0]]),live?3200:5200,pbr('wood',{flatShading:true})),
   trim:instances(parent,'Taklister',moulding(),live?1200:2000,plaster),
-  pots:instances(parent,'Skorstenspipor',pot(),450,plaster)
+  pots:instances(parent,'Skorstenspipor',pot(),450,pbr('clay'))
  }
  const cells=new Map(),span=16,key=(x,z)=>x*10000+z
  const temp=new T.Object3D(),color=new T.Color()
