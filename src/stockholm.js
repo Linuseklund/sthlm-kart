@@ -297,6 +297,30 @@ export function stockholm(k,{box,ball,cyl,cone,cap,roof,origin,place,sign,flag,t
     }
    }
   }
+  // Passenger ferries on the open stretches of Riddarfjärden.
+  for(const [s,x,angle,size] of [[82,52,1.3,.73],[3910,-43,.95,.94],[4060,34,2.1,1],[4180,-65,.32,.82]]){
+   const deck=place(s,x)
+   origin(deck.x,-.19,deck.z,angle,size)
+   cap(steel,0,.25,0,8.6,2.05,29)
+   cap(white,0,1.62,0,9.3,.94,30)
+   box(cream,0,2.85,0,6.76,1.7,18)
+   box(white,0,3.8,0,7.44,.34,21)
+   box(white,0,4.87,-3,5.3,1.96,9)
+   box(steel,0,5.07,-7.55,4.94,1.12,.14)
+   box(white,0,6,-3,5.9,.27,10)
+   for(const side of [-1,1]){
+    for(let i=-5;i<=5;i++)box(steel,side*3.41,3,i*1.52,.12,1.03,1.23)
+    for(let i=-3;i<=2;i++)box(steel,side*2.7,5.07,i*1.37-2.52,.13,1.08,1.14)
+    for(let i=0;i<4;i++)cyl(red,side*3.52,2.1,i*4.6-7,.74,.18,.74,0,0,Math.PI/2)
+    box(steel,side*3.42,4.78,4.23,.09,.08,9.6)
+    for(let i=0;i<6;i++)box(white,side*3.42,4.38,i*1.75,.081,.92,.081)
+   }
+   cyl(brass,0,5.81,3.12,2.26,4.1,2.26)
+   cyl(steel,0,7.65,3.12,2.31,.86,2.31)
+   cyl(white,0,8.3,-4,.17,4.7,.17)
+   box(steel,0,9.3,-4,3.2,.12,.17)
+   flag(0,1.63,11)
+  }
   // Pier rows under Centralbron and the two steel spans over Riddarfjärden.
   for(let s=20;s<766;s+=32){
    const deck=place(s)

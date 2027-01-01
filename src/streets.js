@@ -22,11 +22,27 @@ export function streetPlan(r,k){
    return {kind:'out',x:15}
   }
   const left=side(0),right=side(1)
-  // OSM widths take precedence. One-way edges still need room for two karts.
+  // Keep the mapped centreline and give the racing surface more space.
+  // Never move a building or widen the medieval alleys to fit the grid.
   const target=metres?Math.max(2.75,metres/2):lanes>=2?Math.max(3.65,lanes*1.72):half[kind]||5.3
-  const width=Math.min(target,left.x+radius*.42,right.x+radius*.42)
+  const racing=narrow?target:tunnel?5.12:bridge?7.25:Math.min(7.65,Math.max(5.55,target*1.38))
+  const width=Math.min(racing,left.x+radius*.42,right.x+radius*.42)
   return {name,lanes,kind,width,left,right,junction,bridge,tunnel,narrow}
  })
+ // Taper approaches to constrained passages and building corners.
+ for(const direction of [1,-1])for(let n=0;n<len+48;n++){
+  const i=indexAt(r,n*direction),a=r.street[i]
+  if(!a.narrow)a.width=Math.min(a.width,streetAt(r,i-direction).width+.22)
+ }
+ // Save the physical pavement before roadside objects shorten the
+ // collision distance. A bench on the pavement must not cut a hole in it.
+ for(const a of r.street){
+  a.pavement={}
+  for(const key of ['left','right']){
+   a.pavement[key]=a.bridge?8.8:Math.min(a.width+4.4,a[key].x+1.1)
+  }
+ }
+ r.finishOffset=r.street[0].bridge?8.6:Math.max(7.7,r.street[0].width+1.68)
  r.blocks=[]
  function add(type,s,x,w,d){
   const key=x>0?'right':'left'
@@ -34,6 +50,9 @@ export function streetPlan(r,k){
   const reach=Math.ceil(d/2+1.3)
   for(let n=-reach;n<=reach;n++){
    const a=streetAt(r,s+n)
+   // The first pair of bridge lamps double as the starting posts.
+   if(type==='post'&&s===0&&a.bridge)continue
+   if(s!==0&&type!=='post'&&type!=='tram'&&(a.junction!==undefined||dist+w/2>a.pavement[key]))return
    if(a[key].x<dist+w/2||dist<a.width+1.35||a.narrow||a.tunnel||a.bridge)return
   }
   r.blocks.push({type,s,x,w,d})
@@ -53,6 +72,14 @@ export function streetPlan(r,k){
    else if(s%72===38)add('lamp',s,(a.width+2.35)*sign,.32,.32)
    else if(!k||k===4)add('tree',s,(a.width+3)*sign,.7,.7)
   }
-  add('post',0,sign*7.7,.16,.16)
+  // Small street furniture sits on the pavement and participates in contact.
+  for(let s=26+(sign>0?24:0);s<len-9;s+=48){
+   const a=r.street[s]
+   if(a.junction!==undefined||Math.abs(samples[s].turn)>.018||a.bridge||a.narrow||a.tunnel)continue
+   if(k===0&&Math.abs(s-173)<19||k===3&&s<775&&sign>0)continue
+   const type=['planter','cycle','bench'][Math.floor(s/48)%3]
+   add(type,s,(a.width+2.25)*sign,1.04,type==='cycle'?3.45:2.55)
+  }
+  add('post',0,sign*r.finishOffset,.16,.16)
  }
 }

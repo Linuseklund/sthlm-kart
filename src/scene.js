@@ -1,8 +1,10 @@
+import {wheels} from './wheels.js'
+import {furniture,kerbTrees} from './furniture.js'
 import * as T from 'three'
 import {daylight,vehicleShade,sky} from './light.js'
 import {frontage} from './details.js'
 import {cityData} from './cartography.js'
-import {buildings,foundations} from './city.js'
+import {buildings,foundations,skyline} from './city.js'
 import {streetscape} from './architecture.js'
 import {policeCar,vehicle} from './motors.js'
 import {streetAt} from './streets.js'
@@ -16,7 +18,7 @@ const white=0xfff8dd,black=0x182137,red=0xe62927,yellow=0xffc526,blue=0x056ecc
 const shapes={box:new T.BoxGeometry(),ball:new T.DodecahedronGeometry(.5),round:new T.SphereGeometry(.5,12,8),tube:new T.CylinderGeometry(.5,.5,1,12),cone:new T.CylinderGeometry(.03,.5,1,8),roof:new T.CylinderGeometry(.32,.54,1,4,1,false,Math.PI/4),cap:new T.CylinderGeometry(.5,.27,1,24)}
 const matte=new T.MeshLambertMaterial({flatShading:true})
 const gloss=new T.MeshPhongMaterial({shininess:27,specular:0x44424a,flatShading:true})
-function batch(parent,cast=true,split=false){
+function batch(parent,cast=true,split=false,material=cast?matte:gloss){
  const groups={},temp=new T.Object3D(),frame=new T.Matrix4(),euler=new T.Euler(),quat=new T.Quaternion()
  function origin(x=0,y=0,z=0,ry=0,rx=0,scale=1){
  frame.compose(v(x,y,z),quat.setFromEuler(euler.set(rx,ry,0,'YXZ')),v(scale,scale,scale))
@@ -29,7 +31,7 @@ function batch(parent,cast=true,split=false){
  }
  function add(){
  for(const [key,items] of Object.entries(groups)){
- const mesh=new T.InstancedMesh(shapes[key.split(':')[0]],cast?matte:gloss,items.length)
+ const mesh=new T.InstancedMesh(shapes[key.split(':')[0]],material,items.length)
  items.forEach(([m,c],i)=>{mesh.setMatrixAt(i,m);mesh.setColorAt(i,c)})
  mesh.castShadow=cast;mesh.receiveShadow=true;parent.add(mesh)
  }
@@ -78,11 +80,6 @@ function kart(parent,i){
  box(black,0,.44,1.42,1.83,.18,.15)
  box(0x252535,0,1,.43,1.13,.77,.3)
  for(const s of [-1,1]){
- for(const z of [-.97,.94]){
- cyl(0x161624,s*1.03,.47,z,.95,.53,.95,0,0,PI/2)
- cyl(yellow,s*1.306,.47,z,.55,.04,.55,0,0,PI/2)
- cyl(black,s*1.34,.47,z,.27,.055,.27,0,0,PI/2)
- }
  box(color,s*1.01,.67,0,.48,.42,.99)
  box(white,s*1.01,.77,0,.5,.073,1.02)
  box(0x5c6281,s*.63,1.04,1.03,.105,.55,.13)
@@ -96,10 +93,6 @@ function kart(parent,i){
  for(const side of [-1,1]){
   box(color,side*1.14,1.33,1.05,.067,.34,.54,0,.12)
   box(white,side*1.144,1.34,1.33,.069,.083,.05)
-  for(const z of [-.97,.94])for(let n=0;n<12;n++){
-   const a=n*PI/6
-   box(0x292a33,side*1.03,.47+.466*Math.sin(a),z+.466*Math.cos(a),.48,.044,.047,0,-a)
-  }
   for(const a of [-1,1])box(0xffdf8a,side*.51+a*.135,.85,1.43,.04,.11,.025)
   for(let n=0;n<3;n++)box(0x151623,side*.37,.59+n*.053,1.397,.24,.028,.034)
  }
@@ -165,7 +158,7 @@ function kart(parent,i){
  light.position.set(s*.51,.85,1.455)
  stops.add(light)
  }
- return {car,flames,stops,slip:0}
+ return {car,flames,stops,slip:0,rollWheels:wheels(car)}
 }
 function city(parent,r,k){
  let seed=127+k
@@ -174,8 +167,8 @@ function city(parent,r,k){
  const {box,cyl,cone,roof,cap,ball,round,origin,add}=batch(parent,true,true)
  const iron=0x21334a,copper=0x367a71,cream=0xffebc3
  const palette=[[0xffdda2,0xf5c789,0xd99570,0xffdfa8,0xf2e5b7],[0xf5bb50,0xe98954,0xffd477,0xd95634,0xeeb671],[0xd68566,0xe3aa54,0xffbc8c,0xdc6746,0xffdf8d],[0xffe6c6,0xe2c688,0xe5bb8f,0xffd580],[0xe2a687,0xffddaa,0xe8c08f,0xdd8851,0xc3cfb2],[0xe2a266,0xe1cfb9,0xa95d46,0xffcf9a]][k]
- function place(s,x=0,angle=0,slope=false){
- const p=point(r,s,x);localFrame={...p,yaw:-p.h+angle};origin(p.x,p.y,p.z,-p.h+angle,slope?p.slope:0);return p
+ function place(s,x=0,angle=0,slope=false,lift=0){
+ const p=point(r,s,x);localFrame={...p,yaw:-p.h+angle};origin(p.x,p.y+lift,p.z,-p.h+angle,slope?p.slope:0);return p
  }
  function localSign(str,w,h,x,y,z,bg){
  const m=localFrame
@@ -185,6 +178,12 @@ function city(parent,r,k){
  function tree(){
  cyl(0x775140,0,3.55,0,.64,7.1,.64)
  for(const side of [-1,1])box(0x684a37,side*.54,5.81,0,.24,2.77,.25,0,0,-side*.5)
+ // Branch forks and a darker, uneven lower canopy.
+ for(let j=0;j<4;j++){
+  const a=j*1.57+.63
+  box(0x664a36,Math.sin(a)*.82,5.75,Math.cos(a)*.82,.19,2.77,.2,a,.77)
+  ball(0x34592b,Math.sin(a)*2,6.84,Math.cos(a)*2,2.15,1.79,2.16)
+ }
  const g=pick([0x578434,0x669935,0x407444,0x80a945])
  ball(g,0,8.35,0,5.7,5.5,5.7)
  ball(g,-1.7,7.5,1,3.9,3.6,4);ball(0x95b843,1,9.85,1,3.8,3.8,3.8)
@@ -192,9 +191,11 @@ function city(parent,r,k){
  ball(0x54863b,-.8,7.86,-1.86,3.99,3.91,3.88)
  for(let j=0;j<8;j++){
   const a=j*2.4+rand()*.45,y=6.9+rand()*3.42
-  const radius=2.8-Math.abs(y-8.6)*.4
+  const radius=3.24-Math.abs(y-8.6)*.4
   const size=1.38+rand()*.96
   ball(y<8?0x416831:pick([0x83a037,0x749534,0x9fb943]),Math.cos(a)*radius,y,Math.sin(a)*radius,size,size*.94,size)
+  const t=a+.31
+  ball(y<8?0x50782c:0x9ab44d,Math.cos(t)*(radius+.4),y+.63,Math.sin(t)*(radius+.4),1.27,1.17,1.33)
  }
  }
  function flag(x,y,z){
@@ -205,7 +206,7 @@ function city(parent,r,k){
  const kit={box,ball,cyl,cone,cap,roof,place,sign:localSign,flag,tree,round,
   origin(x,y,z,yaw=0,scale=1){localFrame={x,y,z,yaw};origin(x,y,z,yaw,0,scale)}}
  buildings(parent,k,palette,texture,frontage(r,kit))
- const horizon=batch(parent,false)
+ const horizon=batch(parent,false,false,skyline())
  for(const [x,z,w,d,h,angle] of cityData[k].distant){
   horizon.origin(x,0,z,angle/100)
   horizon.box(palette[Math.abs(x)%palette.length],0,h/2-.4,0,w,h,d)
@@ -213,7 +214,7 @@ function city(parent,r,k){
  }
  horizon.add()
  stockholm(k,kit)
- for(const [x,z] of cityData[k].trees){origin(x,-.3,z);tree()}
+ for(const [x,z] of kerbTrees(r,cityData[k].trees)){origin(x,-.3,z);tree()}
  function clearKerb(s,x){
    const a=r.street[s]
    if(Math.abs(x)>a[x<0?'left':'right'].x+.75)return false
@@ -236,11 +237,13 @@ function city(parent,r,k){
  }
  for(const {type,s,x} of r.blocks){
   const side=Math.sign(x)
-  if(type==='tree'){
+  if(type==='bench'||type==='planter'||type==='cycle'){
+   place(s,x);furniture(type,side,kit)
+  }else if(type==='tree'){
    place(s,x);tree()
   }else if(type==='parked'){
-   place(s,x,side<0?PI:0,true)
-   vehicle({box,cyl},pick([0x4a6584,0xe8e5e0,0x5e616a,0x843d31,0x213451,0xa9bbc0]))
+   place(s,x,side<0?PI:0,true,.12)
+   vehicle({box,cyl},[0x4a6584,0xe8e5e0,0x5e616a,0x843d31,0x213451,0xa9bbc0][(Math.floor(s/72)+2+side)%6])
   }else if(type==='lamp'){
    place(s,x)
    cyl(iron,0,2.86,0,.127,5.72,.127);cyl(iron,0,.56,0,.35,1.12,.35)
@@ -258,7 +261,7 @@ function city(parent,r,k){
   for(let j=-2;j<=2;j++)box(0x2d303a,0,.044,j*.105,.54-Math.abs(j)*.06,.01,.04)
  }
  // Ground the street furniture with a single batched contact layer.
- const contacts=r.blocks.filter(b=>b.type==='tree'||b.type==='parked'||b.type==='lamp')
+ const contacts=r.blocks.filter(b=>b.type!=='tram'&&b.type!=='post')
  const soft=texture(64,64,c=>{
   const g=c.createRadialGradient(32,32,1,32,32,32)
   g.addColorStop(0,'#090e1ac9');g.addColorStop(.52,'#0e122452');g.addColorStop(1,'#10142c00')
@@ -268,10 +271,10 @@ function city(parent,r,k){
  layer.userData.ownGeometry=true
  const stamp=new T.Object3D()
  contacts.forEach(({type,s,x},i)=>{
-  const p=point(r,s,x),width=type==='lamp'?1.6:type==='tree'?3.4:4.7
+  const p=point(r,s,x),width=type==='lamp'?1.6:type==='tree'?3.4:type==='parked'?4.7:2.1
   stamp.position.set(p.x,p.y+(r.street[s].junction!==undefined ? .038 : .17),p.z)
   stamp.rotation.set(p.slope-PI/2,-p.h,0,'YXZ')
-  stamp.scale.set(width,type==='parked'?7.7:width,1)
+  stamp.scale.set(width,type==='parked'?7.7:type==='lamp'?width:4.1,1)
   stamp.updateMatrix();layer.setMatrixAt(i,stamp.matrix)
  })
  parent.add(layer)
@@ -307,7 +310,7 @@ function city(parent,r,k){
   place(i)
   for(const s of [-1,1]){
    box(iron,s*7.7,8.32,0,15.46,.04,.04,0,0,.049*s)
-   cyl(iron,s*9.5,4.3,0,.087,8.6,.087)
+   if(clearKerb(i,s*9.5))cyl(iron,s*9.5,4.3,0,.087,8.6,.087)
   }
   cone(iron,0,7.88,0,1.24,.31,1.24)
   cyl(0xfff1b6,0,7.71,0,1.05,.14,1.05)
@@ -315,8 +318,8 @@ function city(parent,r,k){
  // Paired flagstaffs mark the finish but leave the skyline open.
  place(0)
  for(const side of [-1,1]){
-  cyl(iron,side*7.7,side<0?3.35:.57,0,.18,side<0?6.7:1.14,.18)
-  if(side<0)flag(side*7.7,1.82,0)
+  if(!r.street[0].bridge)cyl(iron,side*r.finishOffset,side<0?3.35:.57,0,.18,side<0?6.7:1.14,.18)
+  if(side<0)flag(side*r.finishOffset,1.82,0)
  }
  add()
 }
@@ -405,6 +408,7 @@ export function scene(canvas,r,me){
  const carS=(p.s+road.len)%road.len
  const shrink=r.track===1?Math.min(1,Math.max(0,Math.min((carS-748)/35,(1168-carS)/35))):0
  car.scale.setScalar(1-.48*shrink)
+ state.rollWheels(p.v,p.steer,dt)
  const onPath=!carStreet.narrow&&Math.abs(p.x)>carStreet.width
  car.position.set(q.x,q.y+.057+(onPath?.12:0),q.z)
  if(p.crash&&p.damage==='water'){

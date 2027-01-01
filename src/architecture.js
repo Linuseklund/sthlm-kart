@@ -46,8 +46,28 @@ function wall(c,n,paint,stories){
   const glass=c.createLinearGradient(0,434,0,510)
   glass.addColorStop(0,'#1b2431');glass.addColorStop(.6,'#42566b');glass.addColorStop(1,'#a46938')
   rect(glass,x,435,84,68)
+  // Pendant lamps, shelves and merchandise sit behind cool reflected glass.
+  for(const dx of [18,61]){
+   const y=451+(n+x+dx)%8
+   const lamp=c.createRadialGradient(x+dx,y,0,x+dx,y,19)
+   lamp.addColorStop(0,'#ffb44cab');lamp.addColorStop(1,'#ffb44c00')
+   rect(lamp,x+dx-18,y-16,36,32)
+   rect('#2d2424',x+dx-1,436,2,y-437)
+   rect('#ffd57e',x+dx-5,y-3,10,5);rect('#fff4cd',x+dx-3,y+1,6,2)
+  }
+  if(x!==216){
+   for(const shelf of [478,492]){
+    for(let b=0;b<10;b++){
+     const g=(n+x*7+b*3+shelf)%11
+     rect(['#a25c3b','#efd29a','#6e8965','#d08841','#cfbc8a'][g%5],x+4+b*7.6,shelf-4-g*.67,5.6,4+g*.67)
+    }
+    rect('#694328',x+1,shelf,82,3);rect('#e7c68b',x+1,shelf,82,1)
+   }
+  }
   rect('#ffe5a7',x+5,438,74,2)
   for(let b=0;b<4;b++)rect('#d7def133',x+6+b*8,442,4,50-b*6)
+  c.fillStyle='#aedbff26'
+  c.beginPath();c.moveTo(x,436);c.lineTo(x+80,436);c.lineTo(x+24,481);c.lineTo(x,485);c.fill()
   rect(shop,x+40,436,3,70)
   if(x===216){rect('#c4a26a',x+7,468,4,15);rect(shop,x,499,84,13)}
  }
@@ -114,6 +134,14 @@ function groundTexture(texture,surface){
     wash.addColorStop(1,'#10151f00')
     c.fillStyle=wash;c.fillRect(x-r,y-r,r*2,r*2)
    }
+   // Repaired seams and short fissures embedded in the aggregate.
+   for(let j=0;j<5;j++){
+    let x=rand()*410+30,y=rand()*320+15
+    c.beginPath();c.moveTo(x,y)
+    for(let n=0;n<11;n++){x+=(rand()-.52)*16;y+=3+rand()*11;c.lineTo(x,y)}
+    c.strokeStyle='#26253268';c.lineWidth=1.2;c.stroke()
+    c.strokeStyle='#30283823';c.lineWidth=4;c.stroke()
+   }
    for(const x of [156,362]){
     const fade=c.createLinearGradient(x-48,0,x+48,0)
     fade.addColorStop(0,'#26273500');fade.addColorStop(.5,'#2627352b');fade.addColorStop(1,'#26273500')
@@ -133,16 +161,16 @@ function groundTexture(texture,surface){
 }
 export function streetscape(parent,r,k,texture){
  const layers=new Map()
- const strip=(i,x1,x2,color,y=0,layer=3,z1=x1,z2=x2)=>{
+ const strip=(i,x1,x2,color,y=0,layer=3,z1=x1,z2=x2,top=y)=>{
   const key=layer+4*Math.floor(i/180)
   if(!layers.has(key))layers.set(key,{xyz:[],uv:[],rgb:[]})
   const {xyz,uv,rgb}=layers.get(key),c=new T.Color(color)
-  const vert=(offset,x)=>{
+  const vert=(offset,x,level=y)=>{
    const a=r.samples[(i+offset+r.len)%r.len]
-   xyz.push(a.x+x*Math.cos(a.h),a.y+y,a.z+x*Math.sin(a.h))
+   xyz.push(a.x+x*Math.cos(a.h),a.y+level,a.z+x*Math.sin(a.h))
    uv.push(x/5,(i+offset)/5);rgb.push(c.r,c.g,c.b)
   }
-  vert(0,x1);vert(0,x2);vert(1,z1);vert(1,z1);vert(0,x2);vert(1,z2)
+  vert(0,x1);vert(0,x2,top);vert(1,z1);vert(1,z1);vert(0,x2,top);vert(1,z2,top)
  }
  for(let i=0;i<r.len;i++){
   const a=r.street[i],b=r.street[(i+1)%r.len],w=a.width
@@ -156,17 +184,27 @@ export function streetscape(parent,r,k,texture){
    for(let j=-Math.floor(w);j<Math.floor(w);j++)strip(i,j*size,(j+1)*size,(i+j)%2?0xf9f3dc:0x282932,.024)
   }else if(hasCrossing){
    for(let x=-Math.floor(w)+.4;x<w-.7;x+=1.03)strip(i,x,x+.55,0xf5f2dd,.022)
-  }else if(!intersect&&!paving&&a.lanes!==1&&a.lanes!==3&&i%7<3)strip(i,-.074,.074,0xf4efd4,.021)
+  }else if(!intersect&&!paving&&(a.lanes!==1||w>5.3)&&a.lanes!==3&&i%7<3)strip(i,-.074,.074,0xf4efd4,.021)
   for(const side of [-1,1]){
    const x=side*w,xx=side*b.width
-   const edge=a.bridge?8.8:Math.min(w+3.45,a[side<0?'left':'right'].x+1.1)
+   const edge=a.pavement[side<0?'left':'right']
    if(intersect&&!a.bridge)continue
-   if(!a.narrow)strip(i,x,side*edge,0xffffff,.115,2,xx,side*edge)
-   if(!a.bridge&&!a.narrow&&edge>w+2.6&&(k===4||k===2)&&i>65){
+   const nextEdge=b.pavement[side<0?'left':'right']
+   if(!a.narrow)strip(i,x,side*edge,0xffffff,.115,2,xx,side*nextEdge)
+   if(!a.narrow&&a[side<0?'left':'right'].kind==='parked'){
+    strip(i,x+side*.37,x+side*3.47,0x73757c,.122,3,xx+side*.37,xx+side*3.47)
+   }else if(!a.bridge&&!a.narrow&&edge>w+2.6&&(k===4||k===2)&&i>65){
     strip(i,x+side*.35,x+side*1.76,0xb35f50,.132,3,xx+side*.35,xx+side*1.76)
    }
    if(a.narrow)continue
-   strip(i,x-side*.35,x,0x44434a,.016,3,xx-side*.35,xx)
+   // A granite lip with a vertical face, joint and darker gutter. Keep
+   // the dashed centre paint and solid edge guides apart on the approaches.
+   strip(i,x-side*.39,x,0x44434a,.016,3,xx-side*.39,xx)
+   strip(i,x-side*.15,x,0x34343b,.018,3,xx-side*.15,xx)
+   strip(i,x-side*.07,x-side*.07,0x827d78,0,3,xx-side*.07,xx-side*.07,.13)
+   if(w>5.1&&!paving&&!hasCrossing&&i>2){
+    strip(i,x-side*.58,x-side*.46,0xe3e0d4,.021,3,xx-side*.58,xx-side*.46)
+   }
    if(!a.bridge&&i%29===7)for(let q=0;q<5;q++){
     const offset=.055+.058*q
     strip(i,x-side*offset,x-side*(offset+.032),0x212433,.023,3,xx-side*offset,xx-side*(offset+.032))
@@ -174,9 +212,13 @@ export function streetscape(parent,r,k,texture){
    strip(i,x-side*.07,x+side*.21,i%2?0xcac0ad:0xb9b09f,.13,3,xx-side*.07,xx+side*.21)
    if(i>2&&!intersect&&!paving&&!hasCrossing&&i%7<3&&a.lanes>=3){
     const t=a.lanes===3?w/3:w/2
-    strip(i,side*(t-.073),side*(t+.073),0xe9e5d7,.021)
+    const nextT=b.width/(a.lanes===3?3:2)
+    strip(i,side*(t-.073),side*(t+.073),0xe9e5d7,.021,3,side*(nextT-.073),side*(nextT+.073))
    }
-   if(side<0&&k===3&&i<758)for(const d of [3.18,4.62])strip(i,d,d+.095,0x333139,.024)
+   if(side<0&&k===3&&i<758)for(const d of [3.18,4.62]){
+    strip(i,d-.036,d+.113,0x2d2c32,.024)
+    strip(i,d,d+.064,0x939a9e,.027)
+   }
   }
  }
  const materials=Array.from({length:4},(_,i)=>new T.MeshLambertMaterial({map:i<3?groundTexture(texture,i):null,vertexColors:true,side:T.DoubleSide}))

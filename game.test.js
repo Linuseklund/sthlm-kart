@@ -5,6 +5,9 @@ import {advance,driver,roads,ranking,approaching} from './src/physics.js'
 import {dispatch,pursue} from './src/pursuit.js'
 import {openingPlaces,showOpening} from './src/places.js'
 import {streetAt} from './src/streets.js'
+import {kerbTrees} from './src/furniture.js'
+import {Group} from 'three'
+import {wheels} from './src/wheels.js'
 import {cityData,points} from './src/cartography.js'
 import {Scene,Vector3} from 'three'
 import {daylight} from './src/light.js'
@@ -54,13 +57,13 @@ test('Steer under power for automatic drift, straighten for boost, lift to coast
 })
 test('Steer across a curb, hit a post and resume on gas',()=>{
  const p=driver('Ada',0,0),r={track:0,t:0,players:[p]}
- Object.assign(p,{s:-6,x:4.7,input:9})
+ Object.assign(p,{s:-6,x:roads[0].street[0].width-.75,input:9})
  let furthest=0
  while(r.t<2.1&&!p.crash){
   advance(r,r.t+tick)
   furthest=Math.max(furthest,p.x)
  }
- assert.ok(furthest>6.35&&p.hit>0)
+ assert.ok(furthest>roads[0].street[0].width&&p.hit>0)
  assert.equal(p.damage,'post')
  assert.equal(p.v,0)
  advance(r,2.1);assert.ok(!p.crash&&p.v>0)
@@ -477,4 +480,54 @@ test('Curve advice stays stable over consecutive metres of the approach',()=>{
   warnings.push(b.dir&&b.dist<(32*32-b.entry*b.entry)/34+16?b.dir:0)
  }
  assert.deepEqual(warnings,Array(8).fill(-1))
+})
+test('Broader courses fit between the original walls with clear bridge and finish edges',()=>{
+ const previous=[8.75,8.05,8.28,9.44,8.88,8.82]
+ for(const r of roads){
+  const mean=r.street.reduce((total,a)=>total+2*a.width,0)/r.len
+  assert.ok(mean>=previous[r.k]*1.25,r.name)
+  for(const a of r.street){
+   for(const side of ['left','right']){
+    assert.ok(a.width<=a.pavement[side],r.name)
+    if(a[side].kind==='house')assert.ok(a.width<a[side].x+.48)
+   }
+  }
+  assert.equal(r.blocks.filter(b=>b.s===0&&b.type==='post').length,2)
+  assert.ok(r.finishOffset>=r.street[0].width+1)
+  if(r.street[0].bridge)assert.ok(r.finishOffset+.1<8.8)
+ }
+})
+test('Trees clear the racing surface and furniture is supported by pavement',()=>{
+ for(const r of roads){
+  for(const [x,z] of kerbTrees(r,cityData[r.k].trees)){
+   for(let i=0;i<r.len;i++){
+    const p=r.samples[i],dx=x-p.x,dz=z-p.z
+    assert.ok(dx*dx+dz*dz>=(r.street[i].width+1.6)**2)
+   }
+  }
+  for(const {type,s,x,w,d} of r.blocks){
+   if(type==='post'||type==='tram')continue
+   for(let i=-Math.ceil(d/2);i<=Math.ceil(d/2);i++){
+    const a=streetAt(r,s+i)
+    assert.equal(a.junction,undefined)
+    assert.ok(a.width<Math.abs(x)-w/2)
+    assert.ok(a.pavement[x<0?'left':'right']>=Math.abs(x)+w/2)
+   }
+  }
+ }
+})
+test('All four kart wheels roll while only the front pair steer',()=>{
+ const car=new Group(),update=wheels(car)
+ update(0,0,.1)
+ const matrices=car.children[0].instanceMatrix.array
+ const rest=matrices.slice()
+ update(12,0,.1)
+ const rolling=matrices.slice()
+ update(0,1,.1)
+ for(let i=0;i<4;i++){
+  const start=16*i,end=start+16
+  assert.notDeepEqual(rolling.slice(start,end),rest.slice(start,end))
+  const straight=rolling.slice(start,end).every((n,j)=>n===matrices[start+j])
+  assert.equal(straight,i%2===1)
+ }
 })

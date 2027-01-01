@@ -88,6 +88,20 @@ const portals=new Set([27738968,37265280,176206633,1350678181])
 export function buildings(parent,k,palette,texture,detail){
  const tiles=facades(parent,k,palette,texture)
  const wall=new T.MeshLambertMaterial({map:tiles})
+ // Cool panes pick up sky light at grazing angles. Keep the warm plaster
+ // and the brass lettering matte, without drawing a second reflection pass.
+ wall.onBeforeCompile=shader=>{
+  shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+   #include <map_fragment>
+   vec3 tint=diffuseColor.rgb;
+   float glass=smoothstep(.011,.078,tint.b-tint.r)*(1.-smoothstep(.21,.6,tint.r));
+   vec3 eye=normalize(vViewPosition);
+   vec3 reflected=inverseTransformDirection(reflect(-eye,normalize(vNormal)),viewMatrix);
+   float gleam=.035+.17*pow(1.-abs(dot(eye,normalize(vNormal))),3.);
+   float sky=smoothstep(-.12,.28,reflected.y);
+   diffuseColor.rgb+=glass*gleam*mix(vec3(.24,.34,.43),vec3(.69,.85,.96),sky);
+  `)
+ }
  const trim=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
  const batches=new Map()
  for(const [id,decimeters,...rings] of cityData[k].buildings){
@@ -157,4 +171,28 @@ export function buildings(parent,k,palette,texture,detail){
   }
  }
  for(const pair of batches.values())for(const batch of pair)batch.finish()
+}
+
+// Distant shores use one instanced material. Window frequency follows the
+// size of each block, fading out when a pane is smaller than a pixel.
+export function skyline(){
+ const wall=new T.MeshLambertMaterial()
+ wall.onBeforeCompile=shader=>{
+  shader.vertexShader='varying vec3 blockFace;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+   #include <begin_vertex>
+   float width=mix(length(instanceMatrix[0].xyz),length(instanceMatrix[2].xyz),abs(normal.x));
+   float height=length(instanceMatrix[1].xyz);
+   blockFace=vec3(uv*max(vec2(1.),floor(vec2(width/3.5,height/3.6))),height*abs(1.-abs(normal.y)));
+  `)
+  shader.fragmentShader='varying vec3 blockFace;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+   #include <color_fragment>
+   vec2 grid=abs(fract(blockFace.xy)-.5);
+   vec2 blur=min(vec2(.25),fwidth(blockFace.xy)*.5);
+   vec2 glass=1.-smoothstep(vec2(.20,.29)-blur,vec2(.21,.30)+blur,grid);
+   float weight=1.-smoothstep(.36,1.,max(blur.x,blur.y)*3.);
+   float windowMask=mix(.22,glass.x*glass.y,weight)*step(4.,blockFace.z);
+   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.055,.105,.15),windowMask*.78);
+  `)
+ }
+ return wall
 }

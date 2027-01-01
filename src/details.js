@@ -40,6 +40,38 @@ export function frontage(road,kit){
     for(const s of [-1,1])cyl(tin,u+.25*s,H+1.63,-1.92,.28,.35,.28)
    }
   }
+  if(!solid&&id%12>=4&&h>8&&len/n>5&&!(road.k===1&&tight)){
+   // Match the projecting shop frames to the ground floor of the facade
+   // atlas. Shallow stone trim also fits streets too tight for balconies.
+   const scale=(h+.36)*.992/512,top=h-(h+.36)*.004
+   const y=pixel=>top-pixel*scale
+   const bay=len/n
+   const paint=[0x193d35,0x6b2822,0x273249,0x214956,0x6a422c,0x294238][id%6]
+   box(stone,0,y(398),.14,len,.18,.34)
+   for(let j=0;j<n;j++){
+    const u=bay*(j+.5-n/2)
+    const col=pixel=>u+(pixel-256)*bay/(512*.992)
+    for(const x of [16,113,209,304,399,496]){
+     const w=bay*.017
+     box(paint,col(x),y(469),.084,w,69*scale,.18)
+     box(0xe4c492,col(x),y(434),.12,w+.045,.089,.2)
+    }
+    box(paint,u,y(433),.098,bay*.94,.1,.22)
+    box(0xb78e57,u,y(409),.12,bay*.94,.062,.27)
+    for(const x of [249,268])box(0xe9bd75,col(x),y(472),.17,.055,.49,.11)
+    if(id%12>=8){
+     const rows=3+id%3,cols=id%3===0?4:5
+     for(let f=0;f<rows;f++){
+      const base=20+(f+.73)*372/rows+10
+      for(let m=0;m<cols;m++){
+       const x=col(31+(m+.5)*450/cols)
+       box(stone,x,y(base),.11,bay*.145,.111,.29)
+       if(!tight&&f===rows-1)box(0xffedce,x,y(base-.73*372/rows-5),.15,bay*.148,.15,.34)
+      }
+     }
+    }
+   }
+  }
   if(tight||solid||id===1347941203||id===1347941204||id===1347941213||id===24210110||h<10)return
   const bay=len/n
   const lintel=Math.max(3.2,(h+.36)*.227-.36)
