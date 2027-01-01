@@ -16,12 +16,12 @@ I både sololopp och privata rum kan en polisbil börja jaga en snabb förare. D
 
 | Bana | Längd | Varv | Hållpunkter |
 | --- | ---: | ---: | --- |
-| Stureplansrundan | 1088 m | 3 | Svampen, Humlegården, Östermalmstorg |
-| Gamla stan | 1506 m | 3 | Skeppsbron, Slottsbacken, Stortorget |
-| Södermalm | 2553 m | 2 | Slussen, Katarinahissen, Medborgarplatsen |
-| Strandvägen | 2530 m | 2 | Nybroplan, Dramaten, spårvagn och kaj |
-| Vasastan | 1094 m | 3 | Odenplan, Gustaf Vasa kyrka, Stadsbiblioteket |
-| Brovarvet | 7540 m | 1 | Centralbron, Riddarholmen, Västerbron, Stadshuset |
+| Stureplansrundan | 1107 m | 3 | Svampen, Humlegården, Östermalmstorg |
+| Gamla stan | 1516 m | 3 | Skeppsbron, Slottsbacken, Stortorget |
+| Södermalm | 2576 m | 2 | Slussen, Katarinahissen, Medborgarplatsen |
+| Strandvägen | 2548 m | 2 | Nybroplan, Dramaten, spårvagn och kaj |
+| Vasastan | 1116 m | 3 | Odenplan, Gustaf Vasa kyrka, Stadsbiblioteket |
+| Brovarvet | 7577 m | 1 | Centralbron, Riddarholmen, Västerbron, Stadshuset |
 
 Vid banvalet öppnar **Visa karta** en karta med norr uppåt, startflagga och färdriktning. Kartan och körvyn använder samma koordinater i meter. I loppet visar minikartan spelarna, körriktningen och eventuell polis.
 
@@ -31,7 +31,7 @@ Kartdata © [OpenStreetMaps bidragsgivare](https://www.openstreetmap.org/copyrig
 
 `path*.json` innehåller rundor på det kartlagda vägnätet, gatunamn, korsningar och avstånd till fasader. `city*.json` innehåller byggnadskonturer, sidogator, parker, träd och vatten. Plan geometri har origo vid 59,33° N och 18,07° Ö. X växer österut och Z söderut. Linjer och polygoner lagras i femtedels meter. Träd och avlägsna hus har heltalskoordinater i meter.
 
-För körbarhet rundas skarpa kurvor av med upp till cirka fyra meter i denna version. Spelrutten kan gå mot enkelriktat, på gågator och över torg. Genom gränder i Gamla stan minskas kartarnas storlek och hastighet. Fasaderna är stiliserade. Höjder som saknas i underlaget uppskattas och broar, tunnlar, marknivåer, möblering och vissa landmärken är modellerade för spelet. Använd inte banorna för navigering.
+Bankartan använder de ursprungliga vägpunkterna. Den körbara mittlinjen rundas av i skarpa svängar. I denna version ligger 99,8 % av de 16 440 mätpunkterna inom en meter från den valda rutten i källan. Största uppmätta avvikelsen är cirka 1,2 meter. Detta mäter bearbetningen av kartan, inte avvikelsen från en fysisk inmätning. Gatornas bredd och antal körfält följer kartans uppgifter där det går, med spelmarginal på smala gator. Spelrutten kan gå mot enkelriktat, på gågator och över torg. Genom gränder i Gamla stan minskas kartarnas storlek och hastighet. Fasaderna är stiliserade. Höjder som saknas i underlaget uppskattas och broar, tunnlar, marknivåer, möblering och vissa landmärken är modellerade för spelet. Använd inte banorna för navigering.
 
 ### Generera om data
 

@@ -23,10 +23,13 @@ export const tracks=[
 // Bridge levels and the stacked crossing by Tegelbacken are approximated.
 function elevation(k,s,len){
  if(k!==5)return 0
- if(s<890)return 8*clamp((890-s)/125,0,1)
- if(s>=1185&&s<=1235)return .042*Math.sin(Math.PI*(s-1185)/50)**2
+ if(s<895)return 8*clamp((895-s)/125,0,1)
+ if(s>=1191&&s<=1241)return .042*Math.sin(Math.PI*(s-1191)/50)**2
  if(s>len-192)return 8*clamp((s-len+192)/122,0,1)
- if(s>=3335&&s<=4279)return 24*Math.sin(Math.PI*(s-3335)/944)**2
+ if(s>=3351&&s<=4303){
+  const u=s<3935?(s-3351)/584:(4303-s)/368
+  return 26*Math.sin(Math.PI*u/2)**2
+ }
  return 0
 }
 function path(track,index){
@@ -120,7 +123,7 @@ export function step(r,dt){
   p.off=sidewalk?(p.off||0)+dt:0
   p.steer+=(steer-p.steer)*Math.min(1,dt*10)
   // A sustained turn under power starts a drift. Taps still allow lane changes.
-  const alley=road.k===1&&p.s>=0&&mod(p.s,road.len)>755&&mod(p.s,road.len)<1130
+  const alley=road.k===1&&p.s>=0&&mod(p.s,road.len)>763&&mod(p.s,road.len)<1138
   if(alley){
    // Narrow, pedestrian-only passages reduce speed and pull racers into single file.
    p.x*=Math.exp(-dt*7);p.dx*=Math.exp(-dt*8)

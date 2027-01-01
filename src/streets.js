@@ -8,10 +8,10 @@ export function streetPlan(r,k){
  let part=0
  r.street=samples.map((p,i)=>{
   if(data.sections[part+1]?.[0]===i)part++
-  const [,name,kind,elevated]=data.sections[part]
-  const bridge=k===5&&!!elevated, tunnel=k===5&&i>=912&&i<1150
+  const [,name,kind,elevated,metres,lanes]=data.sections[part]
+  const bridge=k===5&&!!elevated, tunnel=k===5&&i>=918&&i<1158
   const junction=!bridge&&!tunnel?r.junctions.find(s=>Math.abs(s-i)<8):undefined
-  const narrow=k===1&&i>760&&i<1125
+  const narrow=k===1&&i>768&&i<1133
   const radius=narrow?.64:1.13
   const side=j=>{
    const m=(data.limits.charCodeAt(2*i+j)-65)/5
@@ -22,8 +22,10 @@ export function streetPlan(r,k){
    return {kind:'out',x:15}
   }
   const left=side(0),right=side(1)
-  const width=Math.min(half[kind]||5.3,left.x+radius*.42,right.x+radius*.42)
-  return {name,width,left,right,junction,bridge,tunnel,narrow}
+  // OSM widths take precedence. One-way edges still need room for two karts.
+  const target=metres?Math.max(2.75,metres/2):lanes>=2?Math.max(3.65,lanes*1.72):half[kind]||5.3
+  const width=Math.min(target,left.x+radius*.42,right.x+radius*.42)
+  return {name,lanes,kind,width,left,right,junction,bridge,tunnel,narrow}
  })
  r.blocks=[]
  function add(type,s,x,w,d){

@@ -146,7 +146,7 @@ export function streetscape(parent,r,k,texture){
  }
  for(let i=0;i<r.len;i++){
   const a=r.street[i],b=r.street[(i+1)%r.len],w=a.width
-  const paving=a.narrow||k===1&&i>520&&i<605
+  const paving=a.narrow||a.kind==="pedestrian"||k===1&&i>535&&i<611
   const hasCrossing=r.junctions.some(n=>i>=n-12&&i<n-9)
   const intersect=a.junction!==undefined
   strip(i,-w,w,0xffffff,0,paving?1:0,-b.width,b.width)
@@ -156,7 +156,7 @@ export function streetscape(parent,r,k,texture){
    for(let j=-Math.floor(w);j<Math.floor(w);j++)strip(i,j*size,(j+1)*size,(i+j)%2?0xf9f3dc:0x282932,.024)
   }else if(hasCrossing){
    for(let x=-Math.floor(w)+.4;x<w-.7;x+=1.03)strip(i,x,x+.55,0xf5f2dd,.022)
-  }else if(!intersect&&!paving&&i%7<3)strip(i,-.074,.074,0xf4efd4,.021)
+  }else if(!intersect&&!paving&&a.lanes!==1&&a.lanes!==3&&i%7<3)strip(i,-.074,.074,0xf4efd4,.021)
   for(const side of [-1,1]){
    const x=side*w,xx=side*b.width
    const edge=a.bridge?8.8:Math.min(w+3.45,a[side<0?'left':'right'].x+1.1)
@@ -172,7 +172,10 @@ export function streetscape(parent,r,k,texture){
     strip(i,x-side*offset,x-side*(offset+.032),0x212433,.023,3,xx-side*offset,xx-side*(offset+.032))
    }
    strip(i,x-side*.07,x+side*.21,i%2?0xcac0ad:0xb9b09f,.13,3,xx-side*.07,xx+side*.21)
-   if(i>2&&w>6&&!hasCrossing&&i%10<4)strip(i,side*3.1,side*3.22,0xe9e5d7,.018)
+   if(i>2&&!intersect&&!paving&&!hasCrossing&&i%7<3&&a.lanes>=3){
+    const t=a.lanes===3?w/3:w/2
+    strip(i,side*(t-.073),side*(t+.073),0xe9e5d7,.021)
+   }
    if(side<0&&k===3&&i<758)for(const d of [3.18,4.62])strip(i,d,d+.095,0x333139,.024)
   }
  }

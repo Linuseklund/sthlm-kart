@@ -39,6 +39,7 @@ export function foundations(root,k,texture){
  const data=cityData[k],material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
  const ground=surface(root,material)
  ground.quad([-5000,-.34,-4000],[-5000,-.34,4000],[5000,-.34,4000],[5000,-.34,-4000],0xb4a995)
+ for(const rings of data.plazas)ground.top(rings,-.16,0xaaa49e)
  for(const rings of data.parks)ground.top(rings,-.27,0x71a348)
  for(const [width,bridge,row] of data.streets){
   const path=points(row)

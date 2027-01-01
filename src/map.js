@@ -23,6 +23,7 @@ function base(k,full){
  const streets=b=>`<path d="${ways(b)}" stroke="#647d90" stroke-width="${Math.max(14,6/scale)}" fill="none"/>`
  const backing=`<g transform="scale(.2)">
  <path d="${backdrop}" stroke="#3c5770" stroke-width="${Math.max(14,5/scale)}" fill="none"/>
+ ${layer(art.plazas,'#54697a')}
  ${layer(art.parks,'#307f69')}
  ${full?layer(art.buildings.map(b=>b.slice(2)),'#455c75'):''}
  ${streets(false)}
@@ -35,7 +36,7 @@ function base(k,full){
 export function courseMap(k,mode='menu',players=[],me=0){
  const road=roads[k],{matrix,scale,dx,dy}=layouts[k]
  const full=mode==='detail',live=mode==='race'
- const pts=road.data.line.map(c=>c/5).join(' ')
+ const pts=road.data.source.map(c=>c/5).join(' ')
  const line=(stroke,w)=>`<polygon points="${pts}" fill="none" stroke="${stroke}" stroke-width="${w/scale}" stroke-linejoin="round"/>`
  const arrows=[.13,.37,.61,.85].map(f=>{
   const p=road.samples[Math.round(f*road.len)]

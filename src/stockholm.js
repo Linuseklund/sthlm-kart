@@ -1,11 +1,11 @@
 // Geographic positions are in metres in the projected city map.
 export const districts=[
- [[0,'Birger Jarlsgatan'],[87,'Stureplan'],[208,'Sturegatan'],[256,'Humlegården'],[325,'Humlegårdsgatan'],[562,'Östermalmstorg'],[670,'Nybrogatan'],[882,'Ingmar Bergmans gata'],[965,'Birger Jarlsgatan']],
- [[0,'Skeppsbron'],[321,'Slussplan'],[474,'Munkbroleden'],[528,'Kornhamnstorg'],[605,'Stora Nygatan'],[782,'Kåkbrinken'],[877,'Stortorget'],[915,'Trångsund'],[995,'Storkyrkobrinken'],[1109,'Slottsbacken'],[1320,'Skeppsbron']],
- [[0,'Slussen'],[132,'Katarinavägen'],[626,'Renstiernas gata'],[862,'Folkungagatan'],[1430,'Medborgarplatsen'],[1638,'Götgatan'],[2060,'Peter Myndes backe'],[2182,'Hornsgatan'],[2377,'Slussen']],
- [[0,'Strandvägen'],[739,'Nybroplan'],[808,'Sibyllegatan'],[1338,'Linnégatan'],[1977,'Narvavägen'],[2325,'Djurgårdsbron'],[2395,'Strandvägen']],
- [[0,'Odenplan'],[155,'Karlbergsvägen'],[225,'Odengatan'],[323,'Stadsbiblioteket'],[423,'Sveavägen'],[501,'Surbrunnsgatan'],[776,'Norrtullsgatan'],[870,'Vidargatan'],[1003,'Upplandsgatan']],
- [[0,'Centralbron'],[350,'Riddarholmen'],[821,'Riddarfjärdsavfarten'],[1151,'Guldfjärdsplan'],[1209,'Söder Mälarstrand'],[3202,'Pålsundsbacken'],[3311,'Hornstull'],[3335,'Västerbron'],[4348,'Västerbronedfarten'],[4713,'Gjörwellsgatan'],[4807,'Rålambshovsleden'],[5270,'Rålambshovsparken'],[5428,'Norr Mälarstrand'],[6590,'Stadshuset'],[6918,'Stadshusbron'],[7001,'Klarastrandsleden'],[7157,'Tegelbacken'],[7231,'Vasagatan'],[7333,'Söderkopplet']]
+ [[0,'Birger Jarlsgatan'],[87,'Stureplan'],[194,'Sturegatan'],[256,'Humlegården'],[314,'Humlegårdsgatan'],[554,'Östermalmstorg'],[616,'Nybrogatan'],[899,'Ingmar Bergmans gata'],[982,'Birger Jarlsgatan']],
+ [[0,'Skeppsbron'],[367,'Slussplan'],[480,'Munkbroleden'],[535,'Kornhamnstorg'],[611,'Stora Nygatan'],[789,'Kåkbrinken'],[889,'Stortorget'],[923,'Trångsund'],[1013,'Storkyrkobrinken'],[1117,'Slottsbacken'],[1328,'Skeppsbron']],
+ [[0,'Slussen'],[132,'Katarinavägen'],[635,'Renstiernas gata'],[874,'Folkungagatan'],[1446,'Medborgarplatsen'],[1658,'Götgatan'],[2083,'Peter Myndes backe'],[2204,'Hornsgatan'],[2399,'Slussen']],
+ [[0,'Strandvägen'],[776,'Nybroplan'],[813,'Sibyllegatan'],[1347,'Linnégatan'],[1992,'Narvavägen'],[2343,'Djurgårdsbron'],[2375,'Strandvägen']],
+ [[0,'Odenplan'],[155,'Karlbergsvägen'],[231,'Odengatan'],[331,'Stadsbiblioteket'],[434,'Sveavägen'],[513,'Surbrunnsgatan'],[794,'Norrtullsgatan'],[889,'Vidargatan'],[1024,'Upplandsgatan']],
+ [[0,'Centralbron'],[350,'Riddarholmen'],[826,'Riddarfjärdsavfarten'],[1158,'Guldfjärdsplan'],[1215,'Söder Mälarstrand'],[3220,'Pålsundsbacken'],[3329,'Hornstull'],[3351,'Västerbron'],[4372,'Västerbronedfarten'],[4739,'Gjörwellsgatan'],[4833,'Rålambshovsleden'],[5299,'Rålambshovsparken'],[5457,'Norr Mälarstrand'],[6627,'Stadshuset'],[6956,'Stadshusbron'],[7039,'Klarastrandsleden'],[7195,'Tegelbacken'],[7269,'Vasagatan'],[7370,'Söderkopplet']]
 ]
 export function district(k,s){return districts[k].findLast(a=>a[0]<=s)?.[1]||districts[k][0][1]}
 
@@ -46,6 +46,20 @@ export function stockholm(k,{box,ball,cyl,cone,cap,roof,origin,place,sign,flag,t
   for(const z of [-1,1])box(iron,side*1.36,.48,z,.15,.65,.15)
  }
 
+  // Daneliuska huset, at the narrow end of OSM footprint 184774322.
+  origin(126.25,0,-723,.32)
+  cyl(0xd0a47c,0,19,0,8.5,13,8.5)
+  for(const y of [15,19.5,24.3,25.4])cyl(cream,0,y,0,8.96,.4,8.96)
+  for(let n=0;n<12;n++){
+   const a=n*Math.PI/6
+   for(const y of [17.25,21.88]){
+    box(steel,4.15*Math.sin(a),y,4.15*Math.cos(a),1.3,2.77,.15,a)
+    box(cream,4.25*Math.sin(a),y,4.25*Math.cos(a),.105,2.77,.16,a)
+    box(cream,4.24*Math.sin(a),y+.51,4.24*Math.cos(a),1.4,.15,.17,a)
+   }
+  }
+  cone(0x354151,0,30,0,9.85,10,9.85)
+  cyl(iron,0,35,0,.19,3.62,.19);ball(brass,0,36.73,0,.48,.54,.48)
   origin(183.4,0,-665,-1.684)
   sign('STUREGALLERIAN',18,1.8,0,8.4,1.24,'#1c2a35')
   for(const z of [-8,0,8])box(0x1d483f,z,5,1.85,7.88,.21,3.8,0,.24)
@@ -272,7 +286,7 @@ export function stockholm(k,{box,ball,cyl,cone,cap,roof,origin,place,sign,flag,t
   }
   ball(brass,-12,64,0,1.25,1.25,1.25)
 
-  for(const [start,end] of [[0,890],[3335,4279],[7409,7540]]){
+  for(const [start,end] of [[0,895],[3351,4303],[7445,7577]]){
    for(let i=start;i<end;i+=4){
     place(i,0,0,true)
     box(stone,0,-1.07,0,17.65,1.94,4.48)
@@ -283,14 +297,36 @@ export function stockholm(k,{box,ball,cyl,cone,cap,roof,origin,place,sign,flag,t
     }
    }
   }
+  // Pier rows under Centralbron and the two steel spans over Riddarfjärden.
+  for(let s=20;s<766;s+=32){
+   const deck=place(s)
+   for(const side of [-1,1])cyl(stone,side*5,-deck.y/2-1.6,0,2.8,deck.y+1,2.8)
+   box(stone,0,-2.36,0,15,1.11,4.4)
+  }
+  for(const [start,end] of [[3814,4008],[4008,4186]]){
+   const arch=t=>1.3+4*t*(1-t)*(start===3814?19:8)
+   for(let j=0;j<24;j++){
+    const step=(end-start)/24,a=arch(j/24),b=arch((j+1)/24)
+    const deck=place(start+(j+.5)*step)
+    const gap=deck.y-(a+b)/2
+    for(const side of [-1,1]){
+     box(steel,side*7,-gap,0,1.26,1.56,Math.hypot(step,b-a)+.23,0,Math.atan2(b-a,step))
+     if(gap>2)box(steel,side*7,-gap/2,0,.56,gap,.61)
+    }
+   }
+   for(const s of [start,end]){
+    const deck=place(s)
+    box(stone,0,-deck.y+.76,0,19,3.72,6)
+   }
+  }
   // The Riddarfjärdsavfarten passes underneath the buildings at Slussen.
-  for(let i=913;i<1149;i+=2){
+  for(let i=919;i<1158;i+=2){
    place(i)
    box(steel,0,6.8,0,14,.46,3.28)
    for(const d of [-1,1]){
     box(0x89817e,d*6.35,3,0,.81,7,3)
     box(0xffc454,d*5.87,1.2,0,.14,.27,3)
-    if(i%8===1)box(white,d*4,6.45,0,.55,.13,2.2)
+    if(i%8===7)box(white,d*4,6.45,0,.55,.13,2.2)
    }
   }
  }

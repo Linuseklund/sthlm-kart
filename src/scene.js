@@ -53,6 +53,14 @@ function sign(parent,str,w,h,pos,angle=0,bg='#113377'){
  }
  c.scale(x/768,y/144);x=768;y=144
  c.fillStyle=bg;c.fillRect(0,0,x,y);c.strokeStyle='#fff4c9';c.lineWidth=4;c.strokeRect(4,4,x-8,y-8)
+ if(str.startsWith('❯')||str.startsWith('❮')){
+  const direction=str.startsWith('❯')?1:-1
+  c.lineWidth=28;c.strokeStyle='#fff'
+  for(const u of [186,384,582]){
+   c.beginPath();c.moveTo(u-50*direction,17);c.lineTo(u+50*direction,72);c.lineTo(u-50*direction,127);c.stroke()
+  }
+  return
+ }
  c.fillStyle='white';c.font='bold 95px sans-serif';c.textAlign='center';c.fillText(str,x/2,106,x-60)
  })
  const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map}))
@@ -202,12 +210,23 @@ function city(parent,r,k){
  horizon.add()
  stockholm(k,kit)
  for(const [x,z] of cityData[k].trees){origin(x,-.3,z);tree()}
+ function clearKerb(s,x){
+   const a=r.street[s]
+   if(Math.abs(x)>a[x<0?'left':'right'].x+.75)return false
+   const mast=point(r,s,x)
+   for(let j=-36;j<=36;j++){
+    const p=r.samples[(s+j+r.len)%r.len]
+    if(Math.hypot(mast.x-p.x,mast.z-p.z)<streetAt(r,s+j).width+1.23)return false
+   }
+   return true
+  }
  for(const [s,name] of districts[k]){
   const a=r.street[s]
   if(a.tunnel||a.narrow||a.bridge&&s!==0)continue
   const side=a.right.x>a.left.x?1:-1
-  const offset=side*(a.width+1.6)
-  place(s,offset,-side*.41)
+  const offset=[side,-side].flatMap(d=>[1.6,2.7].map(b=>d*(a.width+b))).find(x=>clearKerb(s,x))
+  if(offset===undefined)continue
+  place(s,offset,-Math.sign(offset)*.41)
   cyl(iron,0,2,0,.14,4,.14)
   localSign(name,Math.max(3.8,name.length*.38),.86,0,3.64,.15,'#1c4784')
  }
@@ -252,13 +271,30 @@ function city(parent,r,k){
   stamp.updateMatrix();layer.setMatrixAt(i,stamp.matrix)
  })
  parent.add(layer)
+ // Signals are mapped to their junctions. Move the mast to the kerb.
+ for(const s of r.data.signals){
+  const a=r.street[s]
+  if(a.tunnel||a.narrow||a.bridge)continue
+  const preferred=a.left.x>a.right.x?-1:1
+  const x=[preferred,-preferred].flatMap(d=>[1.55,2.7].map(b=>d*(a.width+b))).find(x=>clearKerb(s,x))
+  if(x===undefined)continue
+  place(s,x)
+  cyl(iron,0,1.93,0,.115,3.82,.115)
+  box(iron,0,3.79,0,.62,1.62,.45)
+  for(let j=0;j<3;j++){
+   cyl([0x521e23,0x704418,0x00e79b][j],0,4.27-j*.49,.246,.4,.065,.4,0,Math.PI/2)
+   box(iron,0,4.49-j*.49,.31,.49,.055,.34)
+  }
+ }
  // The chevrons mark the exit from the tighter mapped turns.
  for(let s=20;s<r.len-20;s+=5){
   const a=r.street[s],turn=r.samples[s].turn
   if(a.narrow||a.tunnel||Math.abs(turn)<.049)continue
-  place(s,-Math.sign(turn)*(a.width+.98))
+  const offset=-Math.sign(turn)*(a.width+2.55)
+  if(!clearKerb(s,offset))continue
+  place(s,offset)
   cyl(iron,0,1.71,0,.15,3.42,.15)
-  localSign(turn>0?'❯ ❯':'❮ ❮',3.3,1.5,0,3.1,0,'#1551a1')
+  localSign(turn>0?'❯ ❯':'❮ ❮',3.3,1.5,0,3.1,.15,'#1551a1')
   s+=19
  }
  // Stockholm-style streetlights suspended from cross wires.
@@ -322,8 +358,8 @@ export function scene(canvas,r,me){
  }
  if(ripples)ripples.offset.set(now*.000026,now*.000009)
  const self=players[me]
- const close=r.track===1?Math.max(0,Math.min(1,((self.s+road.len)%road.len-742)/32,(1150-(self.s+road.len)%road.len)/32)):0
- const follow=Math.max(-7.3,Math.min(7.3,self.x))
+ const close=r.track===1?Math.max(0,Math.min(1,((self.s+road.len)%road.len-750)/32,(1158-(self.s+road.len)%road.len)/32)):0
+ const follow=Math.max(-7.3,Math.min(7.3,self.x))*(1-.84*close)
  const at=point(road,self.s,follow)
  const next=point(road,self.s+8)
  const heading=at.h+angleDiff(next.h,at.h)*.23
@@ -351,7 +387,7 @@ export function scene(canvas,r,me){
  const {car,flames}=cars[p.i],q=point(road,p.s,p.x)
  const carStreet=streetAt(road,p.s)
  const carS=(p.s+road.len)%road.len
- const shrink=r.track===1?Math.min(1,Math.max(0,Math.min((carS-740)/35,(1160-carS)/35))):0
+ const shrink=r.track===1?Math.min(1,Math.max(0,Math.min((carS-748)/35,(1168-carS)/35))):0
  car.scale.setScalar(1-.48*shrink)
  const onPath=!carStreet.narrow&&Math.abs(p.x)>carStreet.width
  car.position.set(q.x,q.y+.057+(onPath?.12:0),q.z)

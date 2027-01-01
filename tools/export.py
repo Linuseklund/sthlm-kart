@@ -1,7 +1,7 @@
 """Offline Stockholm build. Source and derived tables: © OpenStreetMap contributors, ODbL 1.0."""
 from routes import *
 from pathlib import Path
-from shapely import STRtree,orient_polygons as orient
+from shapely import orient_polygons as orient
 import json,re
 out=Path('src/geo');out.mkdir(exist_ok=True)
 def shapes(g):
@@ -25,6 +25,7 @@ def patches(gs,frame,tol):
  return [rings(p) for g in gs if g.intersects(frame) for p in shapes(g.intersection(frame).simplify(tol)) if p.area>20]
 def roadWidth(t):
  return min(22,numeric(t.get('width'),numeric(t.get('lanes'),0)*3.2 or {'pedestrian':4,'residential':7,'living_street':6,'primary':12,'secondary':10,'tertiary':8,'trunk':11}.get(t.get('highway'),6)))
+attributes={i:t for i,t,_ in ways}
 def circuits():
  for k,anc in enumerate(anchors):
   line=trace(anc); raw=LineString(line)
@@ -34,15 +35,13 @@ def circuits():
   pts=shapely.get_coordinates(raw.interpolate(np.arange(n)*raw.length/n))
   blds=[(i,t,g.buffer(0)) for i,t,g in areas if t.get('building','') not in ('','no','roof','construction','ruins','bridge') and g.area>10 and g.distance(raw)<(185 if k!=5 else 230)]
   mask=shapely.union_all([g for i,t,g in blds if g.distance(raw)<24])
-  tree=STRtree([g for i,t,g in blds])
-  dense=pts.copy()
-  for w in [1,2,4,7,10,14,18,23]:
-   kernel=np.array([math.exp(-3*(i/w)**2) for i in range(-w,w+1)])
-   avg=sum(np.roll(pts,i,axis=0)*v for i,v in enumerate(kernel/kernel.sum(),-w))
-   ok=(shapely.distance(mask,shapely.points(avg))>(1.05 if k==1 else 4.65))
-   if k==5:ok[916:1146]=True
-   dense[ok&(np.linalg.norm(pts-avg,axis=1)<(1.6 if k==1 else 4.5))]=avg[ok&(np.linalg.norm(pts-avg,axis=1)<(1.6 if k==1 else 4.5))]
-  for _ in range(5):dense=.5*dense+.25*(np.roll(dense,1,axis=0)+np.roll(dense,-1,axis=0))
+  # Limit smoothing to a local 9 metre window. Preserve the source
+  # centreline at straights and bound displacement even on right angles.
+  w=9
+  kernel=np.array([math.exp(-3.8*(i/w)**2) for i in range(-w,w+1)])
+  dense=sum(np.roll(pts,i,axis=0)*v for i,v in enumerate(kernel/kernel.sum(),-w))
+  displacement=dense-pts
+  dense=pts+displacement/np.maximum(1,np.linalg.norm(displacement,axis=1)[:,None]/1.24)
   if k==1:
    # The old-town alleys can be narrower than a pair of full-size karts.
    # Centre the racing line between the mapped walls within those lanes.
@@ -53,17 +52,25 @@ def circuits():
     shift=np.clip((right-left)/2,-.55,.55)*np.clip(2.4-np.minimum(left,right),0,1)
     dense+=shift[:,None]*normal
     dense=.5*dense+.25*(np.roll(dense,1,axis=0)+np.roll(dense,-1,axis=0))
+  # Keep a continuous closed curve after adjusting the medieval lanes.
   smooth=LineString([*dense,dense[0]])
   n=round(smooth.length)
   road=shapely.get_coordinates(smooth.interpolate(np.arange(n)*smooth.length/n))
+  # Project the original vertices onto the local portion of the circuit;
+  # restricting the search avoids switching decks at grade-separated crossings.
+  print('mean offset',round(shapely.distance(raw,shapely.points(road)).mean(),3))
   print(k,'length',n,'simple',smooth.is_simple,'max offset',shapely.distance(raw,shapely.points(road)).max().round(1))
   chunks=[];s=0;junctions=[]
   for a,b in zip(line,line[1:]):
    edge=G[a][b]
-   idx=round(s/raw.length*n)
+   expected=round(s/raw.length*n)
+   ids=np.arange(max(0,expected-25),min(n,expected+26))
+   idx=int(ids[np.argmin(np.linalg.norm(road[ids]-a,axis=1))])
    if G.degree(a)>2 and (not junctions or idx>junctions[-1]+20):junctions.append(idx)
-   f=[edge['name'],edge['h'],int(edge['bridge'])]
-   if not chunks or chunks[-1][1:]!=f:chunks.append([idx,*f])
+   tags=attributes.get(edge['way'],{})
+   f=[edge['name'],edge['h'],int(edge['bridge']),numeric(tags.get('width'),0),int(numeric(tags.get('lanes'),0))]
+   if chunks and chunks[-1][0]==idx:chunks[-1]=[idx,*f]
+   elif not chunks or chunks[-1][1:]!=f:chunks.append([idx,*f])
    s+=edge['d']
   print([(c[0],c[1]) for c in chunks])
   # Distance to mapped facades measured along a cross section on either side.
@@ -74,7 +81,7 @@ def circuits():
    rays=shapely.linestrings(np.stack([road,road+side*normal*20],axis=1))
    d=shapely.distance(shapely.points(road),shapely.intersection(rays,mask))
    d=np.nan_to_num(d,nan=25)
-   if k==5:d[890:1155]=25
+   if k==5:d[895:1161]=25
    print('side',side,'min',round(min(d),2),'at',d.argmin(), 'under 1.2m',sum(d<1.2))
    limits.append(d)
   crossings=[];corridor=raw.buffer(123)
@@ -83,7 +90,14 @@ def circuits():
    g=LineString(p)
    if g.distance(raw)>115:continue
    for part in shapely.get_parts(g.intersection(corridor) if g.length>200 else g):
-    if part.length>4:crossings.append([round(roadWidth(t)*10),int('bridge' in t),coords(part.simplify(.65))])
+    if part.length>4:crossings.append([round(roadWidth(t)*10),int('bridge' in t),coords(part.simplify(.2))])
+  # Carry the mapped plaza and footway outlines through to the street surface.
+  plazas=[g.buffer(0) for i,t,g in areas if g.distance(raw)<70 and (t.get('area:highway') in ('pedestrian','footway','sidewalk') or t.get('place')=='square' or t.get('highway')=='pedestrian')]
+  signals=[]
+  for _,t,p in nodes:
+   if t.get('highway')!='traffic_signals' or raw.distance(Point(p))>16:continue
+   at=round(smooth.project(Point(p)))%n
+   if not signals or all(abs(s-at)>13 for s in signals):signals.append(at)
   buildings=[]
   for i,t,g in blds:
    dist=g.distance(raw)
@@ -97,7 +111,7 @@ def circuits():
    if i==103527932:h=30
    if i==23841420:h=23
    if i==34394:h=24
-   for piece in shapes(orient(g.simplify(.28 if dist<38 else 1.15 if dist<100 else 2.3))):
+   for piece in shapes(orient(g.simplify(.08 if dist<48 else .5 if dist<100 else 1.25))):
     if piece.area>9:buildings.append([i,round(min(h,55)*10),*rings(piece)])
   # A cheaper second level of detail across the water. Use a rotated rectangle
   # within each block's extent and retain only the larger buildings.
@@ -141,8 +155,8 @@ def circuits():
   print('water',len(wt),len(trees))
   limits=np.array(limits).T
   def pack(row):return ''.join(chr(65+int(round(min(v,25)*5))) for v in row)
-  db=dict(line=coords(smooth.simplify(.075)),sections=chunks,junctions=junctions,
+  db=dict(signals=sorted(signals),source=coords(raw),line=coords(smooth.simplify(.05)),sections=chunks,junctions=junctions,
    limits=''.join(pack(row) for row in limits),length=n)
   write('path'+str(k),db)
-  write('city'+str(k),dict(distant=distant,backdrop=backdrop,buildings=buildings,streets=crossings,trees=trees,parks=patches(parks,f,1.25),water=wt))
+  write('city'+str(k),dict(plazas=patches([shapely.union_all(plazas)],corridor,.2),distant=distant,backdrop=backdrop,buildings=buildings,streets=crossings,trees=trees,parks=patches(parks,f,1.25),water=wt))
 if __name__=='__main__':circuits()

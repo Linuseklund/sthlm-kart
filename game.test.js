@@ -40,7 +40,7 @@ test('Only gas launches a kart. Steering, braking and recovery cannot accelerate
 })
 test('Steer under power for automatic drift, straighten for boost, lift to coast',()=>{
  const p=driver('Ada',0,0),r={track:0,t:0,players:[p]}
- Object.assign(p,{s:174,x:-3,v:28,input:9})
+ Object.assign(p,{s:196,x:-3,v:28,input:9})
  advance(r,.08);assert.equal(p.drift,false)
  advance(r,.74);assert.ok(p.drift&&p.charge>.54)
  const cancelled=structuredClone(r)
@@ -351,5 +351,27 @@ test('A group of four stays inside the minimap along the full circuit',()=>{
     assert.ok(Math.abs(p.z*scale+dy-180)<=162,road.name)
    }
   }
+ }
+})
+test('Mapped centreline stays within 1.5 m of source ways and the atlas uses original points',()=>{
+ for(const [k,road] of roads.entries()){
+  const source=road.data.source,raw=points(source)
+  assert.deepEqual(raw[0],raw.at(-1))
+  assert.ok(courseMap(k,'detail').includes('points="'+source.map(c=>c/5).join(' ')+'"'))
+  const segments=raw.slice(1).map(([x,z],i)=>{
+   const [u,v]=raw[i],dx=x-u,dz=z-v
+   return {u,v,dx,dz,span:dx*dx+dz*dz}
+  })
+  let close=0
+  for(const {x,z} of road.samples){
+   let best=Infinity
+   for(const {u,v,dx,dz,span} of segments){
+    const t=span?Math.min(1,Math.max(0,((x-u)*dx+(z-v)*dz)/span)):0
+    best=Math.min(best,(x-u-t*dx)**2+(z-v-t*dz)**2)
+   }
+   assert.ok(best<1.5**2,road.name)
+   if(best<=1)close++
+  }
+  assert.ok(close/road.len>.98,road.name)
  }
 })
