@@ -1,5 +1,9 @@
 import {reserved} from './stockholm.js'
 
+// Shared centres for the landmark props and their collision footprints.
+export const planters=Array.from({length:4},(_,j)=>[8+j*7,-11.2,1.56,1.56])
+export const plazaTrees=Array.from({length:4},(_,j)=>[j*10-23,-14,.65,.65])
+export const bollards=Array.from({length:16},(_,j)=>[7+j*14,-13.46,.65,.65])
 export const isBridge=(k,i)=>k===5&&(i<220||i>480&&i<805)||k===2&&i>=878&&i<936
 const junctions=[
  [42,188,336,448,586],[80,176,302,466,590],[98,268,416,566,704,826],
@@ -70,10 +74,10 @@ export function streetPlan(r,k){
  }
  // Landmark fronts, arch supports, the tram and quays.
  const fixed=[
- [[12,14,3.8,4],[511,16,15,16],[511,-16,15,16]],
+ [...planters,...plazaTrees,[36,-9.5,.2,.2],[22,12.7,2.8,3],[511,16,15,16],[511,-16,15,16]],
  [[125,22,11,45],...[0,1,2,3,4,5,6].map(j=>[378+j*9,17,10,9])],
  [[52,-12,4,4],[16,9.5,.4,.4]],
- [[53,12.5,4,23],[836,24,17,28]],
+ [...bollards,[53,12.5,4,23],[836,24,17,28]],
  [[8,16,7,18],[158,-32,20,36]],
  []
  ][k]

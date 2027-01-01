@@ -18,7 +18,7 @@ export function reserved(k,s,side){
  ||k===4&&(s<=64||s>=795||s>=114&&s<=196&&side<0)
  ||k===3&&(side>0&&(s>=770||s<=95))
 }
-export function stockholm(k,{box,ball,cyl,cone,cap,roof,origin,place,sign,flag,tree,round}){
+export function stockholm(k,{box,ball,cyl,cone,cap,roof,origin,place,sign,flag,tree,round,front}){
  const steel=0x203448,brass=0xffc336,cream=0xffebc3,stone=0xc6b098,blue=0x1464b0,white=0xfffcf1,red=0xbe4130,copper=0x38847c
  function windows(w,h,z,y0=3,spacing=2.6){
   for(let j=0;j<h;j++)for(let i=0;i<w;i++){
@@ -49,15 +49,6 @@ export function stockholm(k,{box,ball,cyl,cone,cap,roof,origin,place,sign,flag,t
   sign(name,6.8,1.24,0,3.57,0,'#1c4784')
  }
  if(k===0){
-  // The Galleria's stone arch at the edge of Stureplan.
-  place(13,23,-1.34)
-  box(0xe4b786,0,9,0,26,20,8)
-  windows(9,3,4,10)
-  box(cream,0,4,4.2,15,8.5,.8)
-  box(steel,0,2.7,4.68,8,5.7,.35)
-  cyl(steel,0,5,4.73,7.99,.29,7.99,0,Math.PI/2)
-  for(let x=-3;x<=3;x++)box(brass,x,2.36,5,.075,4.7,.14)
-  sign('STUREGALLERIAN',11.4,1.56,0,6.4,5.11,'#17263c')
   metro(36,-1)
   // Two stepped Kungstornen, framing the overpass on Kungsgatan.
   place(511,0)
@@ -80,7 +71,30 @@ export function stockholm(k,{box,ball,cyl,cone,cap,roof,origin,place,sign,flag,t
   if(k===1)origin(-29,-3.6,-135,.38)
   else origin(118,-3.6,43,Math.PI)
   const brick=0xa44932
+  if(k===5){
+   // Waterfront garden and the continuation of Norr Mälarstrand.
+   box(0x9b816b,-24,-1,-22,115,3.8,49)
+   box(stone,-24,.96,-22,115,.19,49)
+   flag(-43,15,4)
+  }
+  box(stone,-18,-.59,0,71,2.86,29)
+  box(0x729344,-18,.9,1,70,.23,27)
+  box(stone,-18,1.04,9,65,.09,3)
+  for(const x of [-48,-43,-38,-33,-28,-23,-18,-13,-8]){
+   cyl(0x614c39,x,2.7,12,.37,4,.37)
+   ball(0x618439,x,5,12,3.8,4,3.8)
+  }
   box(brick,-20,7,0,48,15,11)
+  box(brick,-20,8,-8,48,17,7)
+  roof(copper,-20,17.1,-8,66,4.1,10)
+  box(stone,-20,14.6,0,49,.55,12)
+  for(let i=0;i<19;i++)box(steel,-42+i*2.15,10,-11.58,1.13,3.13,.31)
+  for(const side of [-1,1]){
+   for(let f=0;f<5;f++)for(let col=-1;col<=1;col++){
+    box(steel,side*5.06,5+f*4,col*2.58, .22,1.94,.97)
+    box(steel,col*2.58,5+f*4,side*5.06,.97,1.94,.22)
+   }
+  }
   roof(copper,-20,16.75,0,62,4.8,15)
   for(let j=0;j<10;j++){
    const x=-42+4*j
@@ -92,7 +106,13 @@ export function stockholm(k,{box,ball,cyl,cone,cap,roof,origin,place,sign,flag,t
   for(const y of [26,33,40])box(copper,0,y,0,11,1.07,11)
   for(const i of [-1,1])for(const j of [-1,1])cyl(brick,i*3.95,36.5,j*3.95,1.85,7,1.85)
   for(let j=-1;j<2;j++)box(steel,j*2.5,30,5.09,1.15,3.8,.22)
-  cone(copper,0,44,0,14,9,14)
+  for(const d of [-1,1]){
+   box(copper,0,36.98,4.75*d,1.2,6.12,1.25)
+   box(copper,4.75*d,36.98,0,1.25,6.12,1.2)
+  }
+  roof(copper,0,41.25,0,16.9,3.33,16.9)
+  cyl(copper,0,43.68,0,5.09,2.1,5.09)
+  cone(copper,0,46.31,0,6.87,4.57,6.87)
   cyl(brass,0,48,0,.28,6,.28)
   for(const [x,y] of [[-1.6,51],[1.6,51],[0,49]]){
    box(brass,x,y,0,2.6,.71,.65)
@@ -106,14 +126,42 @@ export function stockholm(k,{box,ball,cyl,cone,cap,roof,origin,place,sign,flag,t
   for(const x of [-21,0,21]){box(cream,x,10,6,.95,21,1);flag(x,21,0)}
   box(stone,0,21,0,52,1,13)
   // Stortorget's narrow gables and the white stones on the red facade.
+  origin(85,-3,8)
+  box(0xa89889,0,0,0,54,3,95)
   for(let j=0;j<7;j++){
    place(378+j*9,17,-Math.PI/2)
    const h=[13,16,14,17,15,13,16][j]
-   box([0xffce61,0xcd6143,0xe29b52,0xac352a,0xf5c053,0xcc7358,0xe2bd67][j],0,h/2-2,0,9,h+4,10)
-   windows(3,4,5.11)
-   for(let l=0;l<4;l++)box(j===3?0xac352a:0xb26b42,0,h+l*.83,0,9-l*2,.88,10)
+   const color=[0xffce61,0xcd6143,0xe29b52,0xac352a,0xf5c053,0xcc7358,0xe2bd67][j]
+   box(color,0,h/2-2,0,9.2,h+4,10)
+   box(color,0,h/2-3,-5,16,h+4,6)
+   windows(3,3,5.11,5.44)
+   box(cream,0,h,5.1,9.25,.36,.52)
+   for(const side of [-1,1]){
+    for(let i=0;i<7;i++)box(i%2?white:(j%2?0x28514a:red),side*2.6+(i-3)*.361,3.54,6.16,.37,.14,1.68,0,.32)
+    box(cream,side*2.6,1.7,5.56,.078,3,.1)
+    box(cream,side*2.6,1.98,5.56,1.84,.086,.1)
+    box(0x683728,side*.4,1.31,5.54,.76,2.37,.13)
+    ball(brass,side*.14,1.22,5.69,.13,.13,.13)
+    box(0x366338,side*2.6,4.48,5.63,1.69,.34,.47)
+    for(const n of [-1,0,1])ball(j%2?red:cream,side*2.6+n*.51,4.73,5.65,.43,.4,.43)
+   }
+   for(let l=0;l<4;l++){
+    box(color,0,h+l*1.04,0,9-l*2,1.06,10)
+    box(stone,0,h+l*1.04+.56,0,9.14-l*2,.16,10.3)
+   }
+   for(const side of [-1,1]){
+    for(let n=0;n<3;n++)cyl(color,side*(3.92-n),h+.46+n*1.05,5,.99,.33,.99,0,Math.PI/2)
+    box(steel,side*1.36,h+1.08,5.23,.99,1.47,.16)
+   }
+   for(const x of [-2.6,0,2.6]){
+    box(steel,x,1.27,5.41,1.81,2.64,.18)
+    cyl(steel,x,2.52,5.41,1.81,.18,1.81,0,Math.PI/2)
+    for(let y=5.44;y<=11.7;y+=3.1)box(cream,x,y,5.42,.09,2,.1)
+   }
+   cyl(brass,0,h+4.41,0,.1,2.56,.1)
+   ball(brass,0,h+5.73,0,.48,.48,.48)
    if(j===3)for(let f=0;f<8;f++)for(const x of [-3.88,-1.33,1.33,3.88])box(white,x,2.1+f*1.98,5.12,.47,.4,.32)
-   cyl(steel,0,h+.76,5.14,1.42,.25,1.42,0,Math.PI/2)
+   cyl(steel,0,h+2.89,5.14,1.22,.25,1.22,0,Math.PI/2)
   }
  }
  if(k===2){
@@ -130,15 +178,26 @@ export function stockholm(k,{box,ball,cyl,cone,cap,roof,origin,place,sign,flag,t
   sign('KATARINAHISSEN',13.5,2.1,0,13.43,2.04,'#25384b')
   sign('GONDOLEN',5.9,1.3,-12,15.2,2.4,'#993939')
   for(let i=-35;i<99;i+=9){
-   place(i,22)
+   place(i,22,-1.45)
    ball(0x75635c,0,-1,0,19,17+Math.sin(i)*4,19)
    box(0xd49459,0,10,0,10,9,9)
    roof(steel,0,15,0,13,3,13)
-   windows(3,2,4.55,9)
+   for(const d of [-1,1])front(9,14.5,5.05,1,d*Math.PI/2)
+   // Step the houses up the cliff, leaving their windows above the rock.
+   front(9.92,14.5,4.58,Math.abs(i)%4)
   }
+  place(72,20,-.61)
+  for(const x of [-6,-2,2,6])box(steel,x,18,0,.18,7,.19)
+  sign('STOMATOL',14.2,2.49,0,20,.14,'#bb191a')
   metro(16,1)
   origin(-68,-16,-98,.72)
-  for(let j=0;j<9;j++){box(j%2?0xd39b69:cream,j*12,8,0,12,16+j%3,14);roof(steel,j*12,17+j%3,0,16,4,19)}
+  box(stone,48,.65,0,116,3.3,25)
+  for(let j=0;j<9;j++){
+   origin(-68+Math.cos(.72)*j*12,-16,-98-Math.sin(.72)*j*12,.72)
+   box(j%2?0xd39b69:cream,0,8,0,12,16+j%3,14)
+   windows(4,4,7.11,4.43)
+   roof(steel,0,17+j%3,0,16,4,19)
+  }
  }
  if(k===3){
   // Dramaten at Nybroplan, marble columns, bronze sculptures and gold frieze.
@@ -228,9 +287,25 @@ export function stockholm(k,{box,ball,cyl,cone,cap,roof,origin,place,sign,flag,t
  }
  if(k===4){
   // Odenplan, Gustav Vasa kyrka with a ribbed copper dome.
-  place(34,-37,.82)
+  place(45,-36,.68)
   box(stone,0,-1,6,54,1.95,39)
   box(white,0,9,0,27,19,17)
+  box(stone,0,1,11,22,1.91,9)
+  for(let j=0;j<6;j++)box(stone,0,.31*j,18-j*.56,19,.33,1.43)
+  for(const x of [-5.21,0,5.21]){
+   box(steel,x,5,8.8,3.86,7,.62)
+   cyl(steel,x,8.41,8.8,3.86,.62,3.86,0,Math.PI/2)
+   box(0x614437,x,4.24,9.22,3.26,5.46,.31)
+   box(brass,x,4.29,9.42,.14,5.4,.11)
+  }
+  for(let j=0;j<16;j++){
+   const a=j*Math.PI/8
+   box(steel,8.93*Math.sin(a),21,8.93*Math.cos(a),1.53,4.77,.22,a)
+   for(let b=0;b<6;b++){
+    const u=(b+.5)*Math.PI/12
+    box(0x235851,9.08*Math.sin(a)*Math.cos(u),24+9.5*Math.sin(u),9.08*Math.cos(a)*Math.cos(u),.23,2.56,.16,a,-u)
+   }
+  }
   cyl(cream,0,21,0,18,7,18)
   cyl(copper,0,24.68,0,19,.78,19)
   round(copper,0,24,0,18,19,18)
@@ -242,15 +317,36 @@ export function stockholm(k,{box,ball,cyl,cone,cap,roof,origin,place,sign,flag,t
    round(copper,12*d,22.72,7,6.86,8,6.86)
    cone(copper,12*d,27,7,2.7,4.4,2.8)
    cyl(steel,12*d,18,10.06,3.38,.29,3.38,0,Math.PI/2)
-   box(brass,12*d,18,10.31,.21,2.54,.21)
-   for(let j=0;j<2;j++)box(steel,12*d,5+j*7,10.15,2.6,5,.25)
+   cyl(brass,12*d,18,10.22,3.01,.14,3.01,0,Math.PI/2)
+   cyl(steel,12*d,18,10.31,2.68,.1,2.68,0,Math.PI/2)
+   box(brass,12*d+.44,18.42,10.43,.17,1.37,.12,0,0,-.8)
+   box(brass,12*d-.36,18.2,10.43,.18,1,.12,0,0,1.1)
+   for(const y of [2,8.5,15.4,21.21,22.64])box(white,12*d,y,7,6.46,.46,6.61)
+   for(const y of [5,11.44]){
+    box(steel,12*d,y,10.15,2.6,4.6,.25)
+    cyl(steel,12*d,y+2.3,10.14,2.6,.24,2.6,0,Math.PI/2)
+    box(cream,12*d,y+.52,10.34,.16,5.74,.17)
+    box(cream,12*d,y+1.4,10.34,2.6,.16,.17)
+   }
+   for(const z of [16,20]){
+    box(0x643e2a,15*d,1,z,4.4,.28,.97)
+    box(0x825532,15*d,1.58,z-.44,4.4,.74,.15)
+    for(const x of [-1.6,1.6])box(steel,15*d+x,.42,z,.21,1,.63)
+   }
   }
   for(const x of [-7,-3.5,0,3.5,7]){
-   cyl(white,x,8,10,1.82,15,1.82)
+   cyl(white,x,8,10,1.54,15,1.54)
+   for(const y of [2.26,13.4,14])box(cream,x,y,10,2.1,.42,2.1)
    box(steel,x,20,8.48,1.59,3.67,.43)
   }
   box(cream,0,15,10,18,2,3)
   for(const d of [-1,1])box(copper,4.4*d,17,10,10,.64,4,0,0,-d*.34)
+  for(let s=0;s<85;s+=17){
+   place(s,-77,Math.PI/2)
+   box(0xd19c71,0,7,0,17.4,23,11)
+   front(17.4,18.5,5.56,s%4)
+   roof(steel,0,20,0,24,3.4,16)
+  }
   place(8,16,-1.3)
   box(stone,0,-.7,0,31,1.35,15)
   box(0x4789a6,0,2,0,19,4,7)
@@ -276,6 +372,15 @@ export function stockholm(k,{box,ball,cyl,cone,cap,roof,origin,place,sign,flag,t
  }
  if(k===5){
   const green=0x307467
+  // Leave the curved approach to Stadshuset clear on both sides.
+  origin(143,-3.6,112,Math.PI)
+  box(stone,0,-1,0,124,3.8,56)
+  for(let j=0;j<7;j++){
+   place(865+j*14,-31,Math.PI/2)
+   box(0xe4b16a,0,6,0,14.4,21,10)
+   front(14.4,16.5,5.08,j)
+   roof(steel,0,18,0,20,3.2,14)
+  }
   // Centralbron, parallel rail viaduct and a commuter train.
   for(let s=0;s<214;s+=4){
    place(s,16,0,true)
@@ -320,18 +425,36 @@ export function stockholm(k,{box,ball,cyl,cone,cap,roof,origin,place,sign,flag,t
    if(f===0)box(stone,0,-11,0,18,22,6)
   }
   // Riddarholmen and the openwork iron spire across the tracks.
-  origin(57,-3.6,-95,-1.15)
+  origin(57,-3.6,-104,-1.15)
   box(stone,0,2,0,85,5,45)
   box(0xb46542,0,13,0,44,19,15)
   roof(steel,0,25,0,59,8,21)
   box(0xb46342,-12,21,0,11,36,13)
   for(const s of [-1,1]){
    cone(steel,-12+s*4.4,42,5,2.58,10,2.58)
-   box(steel,-12,51,0,.57,26,1,0,0,s*.199)
+   box(steel,-12+s*2.15,51,0,.37,26,.42,0,0,s*.164)
   }
-  for(let j=0;j<8;j++)box(steel,-12,39+j*3,0,10.8-j*1.35,.49,1.47)
+  // Iron tracery of Riddarholmskyrkan, tapering towards the gilded orb.
+  for(let j=0;j<8;j++){
+   const w=4.19-j*.49
+   box(steel,-12,39+j*3,0,w*2+.32,.37,w*2+.32)
+   for(const side of [-1,1]){
+    box(steel,-12+side*w,40.5+j*3,0,.27,3.18,.27,0,0,side*.164)
+    box(steel,-12,40.5+j*3,side*w,.27,3.18,.27,-side*.164)
+    box(steel,-12,40.5+j*3,0,.24,Math.hypot(w*2-.45,3),.24,0,0,side*Math.atan((w*2-.45)/3))
+   }
+  }
+  for(const x of [-18,-13,-8,-3,2,7,12,17]){
+   box(0xc3744d,x,10,7.7,.76,18,1.4)
+   cone(steel,x,20,7.7,1.36,3.77,1.6)
+  }
+  for(const x of [-15.5,-10.5,-5.5,-.5,4.5,9.5,14.5]){
+   box(steel,x,12,7.56,2.34,10,.34)
+   cyl(steel,x,17,7.56,2.32,.4,2.32,0,Math.PI/2)
+   box(stone,x,12.21,7.79,.16,10.69,.13)
+  }
   ball(brass,-12,64,0,1.25,1.25,1.25)
-  for(let j=-4;j<=4;j++)box(steel,j*4,14,7.63,2.15,11,.48)
+
   // Low ferry and islands visible on the descent from Västerbron.
   origin(197,-3.4,29,-1.09)
   cap(steel,0,.57,0,10,3.23,34)

@@ -200,3 +200,9 @@ button{font-size:16px;min-height:36px;border-radius:10px}.primary{min-height:43p
 @media(max-height:510px),(max-width:700px){
  #mirror:not([hidden])+#limit{top:calc(max(13px,env(safe-area-inset-top)) + 113px);font-size:14px}
 }
+
+@media(prefers-reduced-motion:no-preference){
+ #hud.intro #district{top:max(13px,env(safe-area-inset-top))}
+ #hud.intro #count{top:73%;font-size:clamp(37px,9vh,74px);-webkit-text-stroke-width:3px}
+ #hud.intro :is(#map,#speed,#clock,#stats,#keys){visibility:hidden}
+}

@@ -1,4 +1,5 @@
 import {dispatch} from './pursuit.js'
+import {openingPlaces,showOpening} from './places.js'
 import {district} from './stockholm.js'
 import {route,inputs} from './session.js'
 import {roads,point,driver,advance,laps,clamp,ranking,clothes,colors,mod,deadline,tick,approaching} from './physics.js'
@@ -325,7 +326,7 @@ function frame(now){
   dot.setAttribute('cx',pos.x);dot.setAttribute('cy',pos.z)
   if(unit.target===me)$('chase').textContent='POLIS · '+Math.round(gap)+' m'
  }
- world.draw(renderState,dt,now,race.patrol)
+ world.draw(renderState,dt,now,race.patrol,race.t)
  const bend=approaching(road,p.s,p.v)
  const warning=p.crash?(p.damage==='water'?'I vattnet!':p.damage==='out'?'Av vägen!':'Krock!'):
   notice?.target===me?notice.message:
@@ -336,7 +337,9 @@ function frame(now){
  if(label.textContent!==warning)label.textContent=warning
  const runners=race.players.filter(a=>!a.left||a.time)
  const pos=ranking(runners).indexOf(p)+1
- const place=district(track,mod(p.s,road.len))
+ const intro=showOpening(race.t)
+ hud.classList.toggle('intro',intro)
+ const place=intro?openingPlaces[track]:district(track,mod(p.s,road.len))
  if($('district').textContent!==place)$('district').textContent=place
  const remaining=Math.ceil(deadline(race)-race.t)
  $('limit').hidden=remaining>45||remaining<=0||!!p.time

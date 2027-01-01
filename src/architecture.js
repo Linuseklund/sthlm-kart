@@ -54,7 +54,7 @@ function wall(c,n,paint,stories){
  c.fillStyle=pale;c.font='bold 22px serif';c.textAlign='center'
  c.fillText(stores[n].split('').join(' '),256,429,436)
 }
-export function facades(parent,r,palette,texture){
+export function facades(parent,k,palette,texture){
  // Each district has a shared atlas. All shop fronts are one draw call.
  const tiles=texture(2048,1536,c=>{
   for(let i=0;i<12;i++){
@@ -63,6 +63,31 @@ export function facades(parent,r,palette,texture){
    c.restore()
   }
  })
+ // Composite the stone frontages into the same atlas as the hand-drawn shops.
+ // The race can start before the texture loads, including on slow connections.
+ const source=document.getElementById('masonry')
+ function decorate(){
+  const c=tiles.image.getContext('2d')
+  const w=source.naturalWidth/2,h=source.naturalHeight/2
+  const order=[[0,3,2,1],[1,1,3,2],[2,1,3,1],[2,0,3,0],[1,3,0,2],[1,2,0,3]][k]
+  for(let i=0;i<8;i++){
+   const n=i<4?order[i]:order[(i+2)%4]
+   const x=i%4*512,y=Math.floor(i/4)*512
+   const sx=(n%2)*w+4,sy=Math.floor(n/2)*h+4
+   if(i<4)c.drawImage(source,sx,sy,w-8,h-8,x,y,512,512)
+   else{
+    // One extra storey for the taller blocks. Retain the Swedish shops below.
+    c.drawImage(source,sx,sy,w-8,h*.28,x,y,512,147)
+    c.drawImage(source,sx,sy+h*.049,w-8,h*.641,x,y+147,512,247)
+   }
+  }
+  tiles.needsUpdate=true
+ }
+ if(source?.naturalWidth)decorate()
+ else if(source?.addEventListener){
+  source.addEventListener('load',decorate,{once:true})
+  tiles.addEventListener('dispose',()=>source.removeEventListener('load',decorate))
+ }
  tiles.anisotropy=4
  const positions=[],uv=[]
  const add=(m,w,h,d,index)=>{
@@ -116,10 +141,14 @@ export function streetscape(parent,r,k,texture){
  for(let i=0;i<r.len;i++){
   const a=r.street[i],b=r.street[(i+1)%r.len],w=a.width
   const paving=k===1&&i>210&&i<558
-  const hasCrossing=r.junctions.some(n=>i>=n-12&&i<n-9)||i<3
+  const hasCrossing=r.junctions.some(n=>i>=n-12&&i<n-9)
   const intersect=a.junction!==undefined
   strip(i,-w,w,0xffffff,0,paving?1:0,-b.width,b.width)
-  if(hasCrossing){
+  if(i<2){
+   // A flush painted grid marks the finish without an overhead gantry.
+   const size=w/Math.floor(w)
+   for(let j=-Math.floor(w);j<Math.floor(w);j++)strip(i,j*size,(j+1)*size,(i+j)%2?0xf9f3dc:0x282932,.024)
+  }else if(hasCrossing){
    for(let x=-Math.floor(w)+.4;x<w-.7;x+=1.03)strip(i,x,x+.55,0xf5f2dd,.022)
   }else if(!intersect&&!paving&&i%7<3)strip(i,-.074,.074,0xf4efd4,.021)
   for(const side of [-1,1]){
@@ -136,10 +165,17 @@ export function streetscape(parent,r,k,texture){
     if(i===a.junction)strip(i,x+side*2,side*edge,0xd3cfc5,.023)
     continue
    }
-   strip(i,x,side*edge,0xffffff,.115,2,xx,side*edge)
+   const plaza=k===0&&(i<40||i>r.len-33)||k===1&&i>=354&&i<=446||k===4&&i<60
+   strip(i,x,side*edge,plaza?0xe3d9cd:0xffffff,.115,plaza?1:2,xx,side*edge)
+   if(plaza){
+    for(let d=1.5;d<edge-w-1;d+=3.5)strip(i,x+side*d,x+side*(d+.19),0xe2d6c6,.133,3,xx+side*d,xx+side*(d+.19))
+   }else if(!a.bridge&&!a.narrow&&!a.quay&&(k===4||k===2||k===0)&&i>65){
+    strip(i,x+side*.35,x+side*1.76,0xb35f50,.132,3,xx+side*.35,xx+side*1.76)
+    if(i%5<2)strip(i,x+side*1.77,x+side*1.85,0xf2eee3,.134)
+   }
    strip(i,x-side*.2,x,0x44434a,.016,3,xx-side*.2,xx)
    strip(i,x-side*.07,x+side*.21,0xcac0ad,.13,3,xx-side*.07,xx+side*.21)
-   if(w>6&&!hasCrossing&&i%10<4)strip(i,side*3.1,side*3.22,0xe9e5d7,.018)
+   if(i>2&&w>6&&!hasCrossing&&i%10<4)strip(i,side*3.1,side*3.22,0xe9e5d7,.018)
    if(side>0&&k===3&&i<224)for(const d of [1.32,2.95])strip(i,d,d+.095,0x333139,.024)
   }
  }
@@ -155,6 +191,14 @@ export function streetscape(parent,r,k,texture){
 }
 
 export function water(parent,k,texture){
+ if(k===0||k===4){
+  const plaza=new T.Mesh(new T.PlaneGeometry(1250,1250),new T.MeshLambertMaterial({color:0xb8ab96}))
+  plaza.rotation.x=-Math.PI/2
+  plaza.position.y=-1.85
+  plaza.receiveShadow=true
+  parent.add(plaza)
+  return null
+ }
  let seed=341
  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
  const map=texture(512,512,c=>{

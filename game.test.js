@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import {api} from './src/api.js'
 import {advance,driver,roads,ranking,laps} from './src/physics.js'
 import {dispatch,pursue} from './src/pursuit.js'
+import {openingPlaces,showOpening} from './src/places.js'
+import {planters,plazaTrees,bollards,streetAt} from './src/streets.js'
 import {database} from './local-db.js'
 function server(){
  const db=database()
@@ -270,5 +272,24 @@ test('A patrol can be outrun, catch the driver, or abandon a disconnected target
   else assert.equal(p.v,32)
   if(reason==='crash')assert.equal(r.patrol.notice.message,'')
   if(reason==='escape')assert.equal(r.patrol.notice.message,'Du kom undan!')
+ }
+})
+
+test('Each opening has a location and gives control back before the final second',()=>{
+ assert.equal(openingPlaces.length,roads.length)
+ assert.equal(openingPlaces[1],'Stortorget')
+ assert.equal(openingPlaces[5],'Stadshuset')
+ assert.ok(showOpening(-3))
+ assert.equal(showOpening(-1),false)
+ assert.equal(showOpening(0),false)
+})
+test('Landmark props cannot be driven through from the street',()=>{
+ for(const [k,props] of [[0,[...planters,...plazaTrees]],[3,bollards]]){
+  for(const [s,x,w] of props){
+   const street=streetAt(roads[k],s)
+   const edge=street[x<0?'left':'right']
+   assert.ok(edge.x<=Math.abs(x)-w/2)
+   assert.ok(edge.x>=street.width)
+  }
  }
 })

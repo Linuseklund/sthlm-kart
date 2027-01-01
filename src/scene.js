@@ -2,6 +2,7 @@ import * as T from 'three'
 import {facades,streetscape,water} from './architecture.js'
 import {policeCar,vehicle} from './motors.js'
 import {streetAt} from './streets.js'
+import {stureplan,harbour,cityView,showOpening} from './places.js'
 import {stockholm,reserved} from './stockholm.js'
 import {point,roads,angleDiff,colors} from './physics.js'
 let renderer,previous
@@ -44,11 +45,20 @@ function shadow(parent,w,d,y=.04){
  m.rotation.x=-PI/2;m.position.y=y;parent.add(m);return m
 }
 function sign(parent,str,w,h,pos,angle=0,bg='#113377'){
- const map=texture(768,144,(c,x,y)=>{
- c.fillStyle=bg;c.fillRect(0,0,x,y);c.strokeStyle='#ffda27';c.lineWidth=10;c.strokeRect(4,4,x-8,y-8)
- c.fillStyle='white';c.font='italic 900 95px sans-serif';c.textAlign='center';c.fillText(str,x/2,106,x-60)
+ const street=bg==='#1c4784'
+ const map=texture(512,112,(c,x,y)=>{
+ if(street){
+  c.fillStyle='#fffcf0';c.fillRect(0,0,x,y)
+  c.strokeStyle='#182132';c.lineWidth=7;c.strokeRect(4,4,x-8,y-8)
+  c.font='bold 72px sans-serif';c.textAlign='center';c.fillStyle='#182132'
+  c.fillText(str,x/2,80,x-38)
+  return
+ }
+ c.scale(x/768,y/144);x=768;y=144
+ c.fillStyle=bg;c.fillRect(0,0,x,y);c.strokeStyle='#fff4c9';c.lineWidth=4;c.strokeRect(4,4,x-8,y-8)
+ c.fillStyle='white';c.font='bold 95px sans-serif';c.textAlign='center';c.fillText(str,x/2,106,x-60)
  })
- const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map,side:T.DoubleSide}))
+ const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map}))
  m.position.copy(pos);m.rotation.y=angle;parent.add(m)
 }
 function kart(parent,i){
@@ -154,16 +164,19 @@ function city(parent,r,k){
  let localFrame
  function tree(){
  cyl(0x775140,0,3.55,0,.64,7.1,.64)
- const g=pick([0x608e28,0x78a92f,0x4c9f49,0x87b531])
+ for(const side of [-1,1])box(0x684a37,side*.54,5.81,0,.24,2.77,.25,0,0,-side*.5)
+ const g=pick([0x578434,0x669935,0x407444,0x80a945])
  ball(g,0,8.35,0,5.7,5.5,5.7)
- ball(g,-1.7,7.5,1,3.9,3.6,4);ball(0x95c539,1,9.85,1,3.8,3.8,3.8)
+ ball(g,-1.7,7.5,1,3.9,3.6,4);ball(0x95b843,1,9.85,1,3.8,3.8,3.8)
+ ball(0x74a043,1.77,8.35,-1,3.65,4.24,3.83)
+ ball(0x54863b,-.8,7.86,-1.86,3.99,3.91,3.88)
  }
  function flag(x,y,z){
  cyl(cream,x,y+3,z,.105,6.3,.105)
  box(blue,x+1.3,y+5.25,z,2.6,1.64,.09)
  box(yellow,x+.94,y+5.25,z,.33,1.65,.109);box(yellow,x+1.3,y+5.25,z,2.61,.33,.11)
  }
- const fronts=facades(parent,r,palette,texture)
+ const fronts=facades(parent,k,palette,texture)
  function house(w,h,spire=false,idx=0){
   const wall=palette[idx%palette.length],top=pick([0x534440,copper,0x414653,0x2d3946]),d=10
   box(wall,0,h/2-2,0,w,h+4,d)
@@ -180,7 +193,7 @@ function city(parent,r,k){
    box(cream,x,h+.8,5.31,.07,1.23,.09)
   }
   for(const x of [-w*.48,w*.48])cyl(top,x,h/2,5.18,.16,h,.16)
-  if(idx%3!==0){
+  if(idx>=4&&idx%3!==0){
    const c=pick([0x9b2516,0x143952,0x315339])
    for(const s of [-1,1])for(let i=0;i<8;i++){
     const x=(s*.28+(i-3.5)*.045)*w
@@ -188,7 +201,7 @@ function city(parent,r,k){
     box(i%2&&idx%2?white:c,x,h*.14-.35,6.69,w*.045,.29,.12)
    }
   }
-  if(idx%2===0)for(const y of [h*.32,h*.56]){
+  if(idx>3&&idx%2===0)for(const y of [h*.32,h*.56]){
    box(cream,0,y,5.53,3.6,.19,1.11)
    box(iron,0,y+1,6.09,3.6,.09,.11)
    for(let j=0;j<=9;j++)box(iron,-1.76+j*.39,y+.5,6.09,.053,1,.08)
@@ -205,6 +218,7 @@ function city(parent,r,k){
   const a=TAU*j/blocks,x=cx+Math.sin(a)*radius,z=cz+Math.cos(a)*radius
   const idx=Math.floor(rand()*12),h=19+rand()*15
   origin(x,-4,z,a+PI)
+  box(0x958779,0,-6,0,21,15,23)
   box(palette[idx%palette.length],0,h/2-5,0,19.5,h+10,15)
   fronts.add({x,y:-4,z,yaw:a+PI},19.5,h,7.53,idx)
   roof(j%3?iron:copper,0,h+1.5,0,26,3.8,20)
@@ -213,6 +227,7 @@ function city(parent,r,k){
  // A continuous second row closes the sightline at cross-streets and bends.
  for(const side of [-1,1])for(let s=0;s<r.len;s+=18){
   const st=r.street[s]
+  if(k===2&&side<0&&s<171)continue
   if(st.bridge||side<0&&st.quay||reserved(k,s,side)||k===5&&side>0)continue
   const a=point(r,s,side*35)
   if(r.samples.some((p,i)=>i%4===0&&Math.hypot(p.x-a.x,p.z-a.z)<26))continue
@@ -221,6 +236,7 @@ function city(parent,r,k){
   box(palette[idx%palette.length],0,h/2-10,0,21,h+20,11)
   fronts.add(localFrame,21,h,5.55,idx)
   fronts.add({...localFrame,yaw:localFrame.yaw+PI},21,h,5.55,idx)
+  for(const d of [-1,1])fronts.add({...localFrame,yaw:localFrame.yaw+d*PI/2},11,h,10.55,idx)
   roof(iron,0,h+1.3,0,29,3.1,15)
  }
  for(const {type,s,x,d} of r.blocks){
@@ -228,7 +244,8 @@ function city(parent,r,k){
   if(type==='house'){
    place(s,x,-side*PI/2)
    const n=Math.floor(rand()*12)
-   house(d,14.4+n%3*3.35,rand()<.11,n)
+   const tower=rand()<(k===3?.24:.08)
+   house(d,n<4?16.8:15+n%3*2.7,tower,n)
   }else if(type==='tree'){
    place(s,x);tree()
   }else if(type==='parked'){
@@ -238,7 +255,7 @@ function city(parent,r,k){
    place(s,x)
    cyl(iron,0,2.86,0,.127,5.72,.127);cyl(iron,0,.56,0,.35,1.12,.35)
    ball(0xffefb5,0,5.76,0,.7,1,.7);cone(iron,0,6.26,0,.96,.46,.96)
-   if(s%70===0)flag(0,.71,0)
+   if(s%70===0&&side<0&&!r.street[s].quay)flag(0,.71,0)
   }
  }
  // Swedish speed signs with a yellow field and red ring.
@@ -261,14 +278,16 @@ function city(parent,r,k){
   parent.add(m)
  }
  if(!k)for(let i=-42;i<32;i+=16){
-  place(i,-26,PI/2);house(17,21,i===-10,5)
+  place(i,-24,PI/2);house(17,22,i===-10,(i+42)/16%4)
  }
  if(k===1||k===3)for(let i=-50;i<r.len*(k===1?.37:.55);i+=55){
-  if(k===3&&i>=110&&i<=172)continue
+  if(k===3&&(i>=110&&i<=172||i===5))continue
   place(i,-32);box(white,0,-2.62,0,5,2,13);box(0x296aaa,0,-2.88,0,5.1,.69,13.2)
   cyl(white,0,4,0,.17,12,.17);cone(white,0,3.9,0,4.4,10,2.5)
  }
- fronts.finish()
+ function front(w,h,d,index,angle=0){
+  fronts.add({...localFrame,yaw:localFrame.yaw+angle},w,h,d,index)
+ }
  // Actual side streets, with kerb breaks, zebra crossings and Stockholm street furniture.
  for(const j of r.junctions){
   const a=r.street[j]
@@ -314,26 +333,17 @@ function city(parent,r,k){
  box(0xba674c,0,13,0,21,30,31);roof(iron,0,32,0,30,9,43)
  box(0xac5737,0,21,10,11,43,11);cone(copper,0,55,10,15,30,15);ball(yellow,0,70,10,1,1,1)
  }
- stockholm(k,{box,ball,cyl,cone,cap,roof,origin,place,sign:localSign,flag,tree,round})
- if(k===0){
- // Svampen on Stureplan, with a flared concrete roof and kiosk.
- place(12,14)
- cyl(0xddd4bf,0,2.62,0,2.66,5.3,2.66)
- cap(0xf9eed5,0,5.08,0,7.5,1.45,7.5)
- cyl(white,0,5.93,0,12.4,.51,12.4)
- cyl(0xb7af9d,0,6.25,0,12.49,.17,12.49)
- cyl(iron,0,1.93,0,3.45,2.44,3.45)
- for(let i=0;i<10;i++)cyl(cream,1.77*Math.sin(i*.628),1.98,1.77*Math.cos(i*.628),.11,2.55,.11)
- localSign('SVAMPEN',6.9,1.08,-.65,5.94,6.32,'#1c4784')
- for(let j=0;j<5;j++){place(j*10-18,-13);tree()}
- }
+ const kit={box,ball,cyl,cone,cap,roof,origin,place,sign:localSign,flag,tree,round,front}
+ if(k===0)stureplan(kit)
+ if(k===3)harbour(kit)
+ stockholm(k,kit)
+ fronts.finish()
+ // Paired flagstaffs mark the finish but leave the skyline open.
  place(0)
  for(const side of [-1,1]){
-  cyl(iron,side*8.6,3.47,0,.18,6.94,.18)
-  if(k!==0||side<0)flag(side*8.6,1.82,0)
+  cyl(iron,side*8.6,side<0?3.35:.57,0,.18,side<0?6.7:1.14,.18)
+  if(side<0)flag(side*8.6,1.82,0)
  }
- box(iron,0,6.9,0,17.4,.13,.12)
- localSign(['Stureplan','Skeppsbron','Slussen','Strandvägen','Odenplan','Centralbron'][k],7.75,1.39,0,6.11,.08,'#194177')
  add()
 }
 function sky(parent){
@@ -343,7 +353,7 @@ function sky(parent){
  fragmentShader:`varying vec3 dir;void main(){
  vec3 d=normalize(dir);float t=smoothstep(-.05,.72,d.y);
  vec3 c=mix(vec3(.86,.95,1.),vec3(.025,.355,.97),pow(t,.46));
- float l=max(dot(d,normalize(vec3(-.6,.53,-.42))),0.);
+ float l=max(dot(d,normalize(vec3(-.67,1.,.455))),0.);
  gl_FragColor=vec4(c+vec3(1.,.86,.52)*(pow(l,14.)*.5+pow(l,480.)),1.);
  #include <colorspace_fragment>
  }`
@@ -367,15 +377,15 @@ export function scene(canvas,r,me){
  if(previous)previous()
  const root=new T.Scene(),road=roads[r.track]
  root.background=new T.Color(0x90dafa)
- root.fog=new T.FogExp2(0xc6e8ff,.0068)
+ root.fog=new T.FogExp2(0xc9e3f7,r.track===5?.0047:.0061)
  const camera=new T.PerspectiveCamera(59,1,.15,470)
- const sun=new T.DirectionalLight(0xffefd7,2.14)
+ const sun=new T.DirectionalLight(0xfff0d7,2.35)
  sun.castShadow=true;sun.shadow.mapSize.set(2048,2048)
  Object.assign(sun.shadow.camera,{left:-162,right:162,bottom:-182,top:182,near:1,far:630})
  sun.shadow.camera.updateProjectionMatrix();sun.shadow.normalBias=.09;sun.shadow.bias=-.00015
  const center=point(road,road.len*.47)
- sun.target.position.set(center.x*.49,0,center.z*.63);sun.position.copy(sun.target.position).add(v(-122,271,-117))
- root.add(new T.HemisphereLight(0xebf6ff,0xffdbcd,1.82),sun,sun.target)
+ sun.target.position.set(center.x*.49,0,center.z*.63);sun.position.copy(sun.target.position).add(v(-166,246,112))
+ root.add(new T.HemisphereLight(0xe5f2ff,0xffdbcd,1.72),sun,sun.target)
  const dome=sky(root),ripples=water(root,r.track,texture)
  streetscape(root,road,r.track,texture);city(root,road,r.track)
  renderer.shadowMap.needsUpdate=true
@@ -393,7 +403,7 @@ export function scene(canvas,r,me){
  })
  let index=0,aspect,dim='',quality=1,frames=0,slow=0
  const dest=new T.Vector3(),behind=new T.Vector3()
- function draw(players,dt,now,patrol){
+ function draw(players,dt,now,patrol,time=0){
  if(dt>0&&dt<.24&&frames++>=15){
   slow=slow*.94+dt*.06
   if(slow>.035&&quality>.59){quality*=.83;slow=0;dim=''}
@@ -405,13 +415,13 @@ export function scene(canvas,r,me){
  renderer.setSize(innerWidth,innerHeight,false)
  camera.aspect=aspect
  }
- ripples.offset.x=(now*.000009)%1
+ if(ripples)ripples.offset.x=(now*.000009)%1
  const self=players[me]
  const follow=Math.max(-7.3,Math.min(7.3,self.x))
  const at=point(road,self.s,follow)
  const next=point(road,self.s+8)
  const heading=at.h+angleDiff(next.h,at.h)*.23
- const dist=(aspect<1?9.5:9.1)+self.v*.019
+ const dist=(aspect<1?10:9.1)+self.v*.019
  // Bound the chase camera to the roadway, even on a tight inside turn.
  const cam=point(road,self.s-dist,follow*.68)
  const idealX=at.x-dist*Math.sin(heading),idealZ=at.z+dist*Math.cos(heading)
@@ -420,11 +430,13 @@ export function scene(canvas,r,me){
  const span=Math.hypot(cx-at.x,cz-at.z)
  const y=Math.max(at.y+4.92-at.slope*4,cam.y+3.45)
  camera.position.set(cx,y,cz)
- camera.fov=(aspect<1?72:56)+self.v*.12+(self.boost?5:0)+Math.max(0,8.6-span)*4
+ camera.fov=(aspect<1?77:65)+self.v*.11+(self.boost?5:0)+Math.max(0,8.6-span)*4
  const ahead=Math.min(4,span*.48)
- camera.lookAt(at.x+ahead*Math.sin(heading)-follow*.13*Math.cos(heading),at.y+1.4+at.slope*ahead,at.z-ahead*Math.cos(heading)-follow*.13*Math.sin(heading))
+ camera.lookAt(at.x+ahead*Math.sin(heading)-follow*.13*Math.cos(heading),at.y+3.1+at.slope*ahead,at.z-ahead*Math.cos(heading)-follow*.13*Math.sin(heading))
  camera.rotateZ(-.022*self.steer+Math.max(-.038,Math.min(.038,self.slide*.0016||0)))
  if(self.hit>.12)camera.position.y+=Math.sin(now*.095)*self.hit*.31
+ const intro=showOpening(time)
+ if(intro)cityView(camera,r.track,time)
  camera.updateProjectionMatrix();camera.updateMatrixWorld();dome.position.copy(camera.position)
  for(const p of players){
  const {car,flames}=cars[p.i],q=point(road,p.s,p.x)
@@ -454,7 +466,7 @@ export function scene(canvas,r,me){
  if(p.i!==me){
  const tag=document.getElementById('tag'+p.i)
  dest.copy(car.position);dest.y+=3.95;dest.project(camera)
- tag.hidden=!car.visible||Math.abs(dest.x)>1||Math.abs(dest.y)>1||dest.z>1||dest.z<0||car.position.distanceTo(camera.position)>70
+ tag.hidden=intro||!car.visible||Math.abs(dest.x)>1||Math.abs(dest.y)>1||dest.z>1||dest.z<0||car.position.distanceTo(camera.position)>70
  if(!tag.hidden){tag.style.left=(dest.x*.5+.5)*100+'%';tag.style.top=(.5-.5*dest.y)*100+'%'}
  }
  if((p.drift||p.hit||Math.abs(p.slide)>4)&&car.visible){
