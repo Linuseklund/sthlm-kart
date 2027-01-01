@@ -16,16 +16,20 @@ function rowsFor(variant,k){
    [rows[0].map(y=>(y-2.55)/112*147/512),...rows.map(pair=>pair.map(y=>(147+(y-22.15)/256.4*247)/512))]
   const store=n===0?[[21,156],[168,245],[259,380]]:[[21,83],[101,157],[180,227],[252,310],[327,384]]
   const ground=variant<4?{a:.774,b:.947,x:store.map(pair=>pair.map(v=>v/400))}:{a:436/512,b:501/512,x:shops}
-  return [...coords.map(([a,b])=>({a,b,x})),ground]
+  const rail=[[.315,.318,.305],[.36,.355,.34],[.32,.39,.33],[.34,.34,.32]][n]
+  return [...coords.map(([a,b],i)=>{
+   const level=variant<4?i:Math.max(0,i-1)
+   return {a,b,x,transom:rail[level],balcony:n===0&&level===1}
+  }),ground]
  }
  const rows=3+variant%3,cols=variant%3===0?4:5,w=450/cols,h=372/rows
  const x=Array.from({length:cols},(_,i)=>[(31+(i+.19)*w)/512,(31+(i+.81)*w)/512])
- return [...Array.from({length:rows},(_,i)=>({a:(29+i*h)/512,b:(29+(i+.73)*h)/512,x})),{a:436/512,b:501/512,x:shops}]
+ return [...Array.from({length:rows},(_,i)=>({a:(29+i*h)/512,b:(29+(i+.73)*h)/512,x,transom:(.44*h-7.5)/(.73*h)})),{a:436/512,b:501/512,x:shops}]
 }
 const shops=[23,118,216,309,404].map(x=>[x/512,(x+84)/512])
 // Cut the openings out of the street wall. Each pane lies 21 cm behind
 // the plaster, with separate jambs, soffit and sloping stone sill.
-export function windowWall(k,variant,width,height,at,stone,trim,solid){
+export function windowWall(k,variant,width,height,at,stone,trim,solid,bars){
  const sx=variant%4,sy=Math.floor(variant/4),scale=x=>(x-.004)/.992
  const rows=solid?solidRows(width,height):rowsFor(variant,k)
  function panel(left,top,right,bottom,depth=0){
@@ -38,6 +42,8 @@ export function windowWall(k,variant,width,height,at,stone,trim,solid){
   const put=(u,v)=>stone.vertex(...p(u,v),0,(sx+.004+.992*u)/4,1-(sy+.004+.992*v)/3)
   put(right,bottom);put(right,top);put(left,top);put(right,bottom);put(left,top);put(left,bottom)
  }
+ const n=variant<8?facadeOrder[k][variant<4?variant:(variant+2)%4]:4
+ const wood=solid?0xeed4ad:[0x574635,0xffefd7,0x806344,0xeccba3,0xffe6c6][n]
  let from=0
  for(const row of rows){
   const a=solid?row.a:scale(row.a),b=solid?row.b:scale(row.b)
@@ -53,13 +59,14 @@ export function windowWall(k,variant,width,height,at,stone,trim,solid){
    trim.quad(left,tl,bl,foot,0xb7a58d)
    trim.quad(right,end,br,tr,0xc0ad95)
    trim.quad(left,right,tr,tl,0x897864)
+   const balcony=row.balcony&&u===row.x[2][0]
    const y=b+.025/height
-   trim.quad(bl,br,at(r,y,.09),at(l,y,.09),0xffedc9)
-   trim.quad(at(l,y,.09),at(r,y,.09),at(r,y+.073/height,.09),at(l,y+.073/height,.09),0xe7d5b9)
-   if(solid){
-    const c=(l+r)/2,w=.031/width
-    trim.quad(at(c-w,a,d+.02),at(c+w,a,d+.02),at(c+w,b,d+.02),at(c-w,b,d+.02),0xf1d8b0)
-   }
+   if(balcony)trim.quad(bl,br,end,foot,0x776047)
+   else trim.quad(bl,br,at(r,y,.09),at(l,y,.09),0xffedc9)
+   if(!balcony)trim.quad(at(l,y,.09),at(r,y,.09),at(r,y+.073/height,.09),at(l,y+.073/height,.09),0xe7d5b9)
+   const shop=b>.87
+   const frame=shop&&!solid?[0x30493d,0x623029,0x28364c,0x214956,0x683728,0x344c3a][variant%6]:wood
+   bars?.(at,l,r,a,b,d,width,height,frame,shop?.23:row.transom??.36,shop)
    x=r
   }
   panel(x,a,1,b);from=b

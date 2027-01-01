@@ -3,7 +3,7 @@ import {points} from './cartography.js'
 
 // Clip the roof to the original outer wall and courtyard rings. A convex
 // outline has an exact hip at every intersection of adjacent roof planes.
-export function pitchedRoof(rings,eave,ridge,paint,surface){
+export function pitchedRoof(rings,eave,ridge,paint,surface,chimney){
  const paths=rings.map(r=>points(r).map(([x,z])=>new T.Vector2(x,z)))
  const faces=T.ShapeUtils.triangulateShape(paths[0],paths.slice(1))
  const vertices=paths.flat()
@@ -84,11 +84,7 @@ export function pitchedRoof(rings,eave,ridge,paint,surface){
   }
   surface.quad(...last.reverse(),lead)
   for(const side of (reach>6?[-1,1]:[0])){
-   const rim=(i,y,r)=>[x+side*.24+r*Math.sin(i*Math.PI/3),y,z+r*Math.cos(i*Math.PI/3)]
-   for(let i=0;i<6;i++){
-    surface.quad(rim(i,top,.143),rim(i+1,top,.143),rim(i+1,top+.31,.115),rim(i,top+.31,.115),0xb06843)
-    surface.quad(rim(i,top+.31,.115),rim(i+1,top+.31,.115),rim(i+1,top+.31,.078),rim(i,top+.31,.078),0xd19b73)
-   }
+   chimney?.(x+side*.24,top,z)
   }
   if(placed.length===2||reach<6)break
  }

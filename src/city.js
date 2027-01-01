@@ -94,7 +94,7 @@ export function foundations(root,k,texture){
 const masonry=new Map([[29368,0x99422d],[23841420,0xad5237],[8049504,0xc17a42],[34394,0xdea870],
  [31990167,0xcd6b31],[25037620,0xe9b341],[35275663,0xffefd7],[406181935,0xb03026],[406181936,0xe29d3f]])
 const portals=new Set([27738968,37265280,176206633,1350678181])
-export function buildings(parent,k,palette,texture,detail){
+export function buildings(parent,k,palette,texture,detail,ornaments){
  const tiles=facades(parent,k,palette,texture)
  const wall=new T.MeshLambertMaterial({map:tiles})
  // Cool panes pick up sky light at grazing angles. Keep the warm plaster
@@ -132,7 +132,7 @@ export function buildings(parent,k,palette,texture,detail){
    const variant=id===1347941204?0:id===1347941213?3:id%12
    const sx=variant%4,sy=Math.floor(variant/4)
    if(base>0)roof.top(rings,height,cap)
-   else pitchedRoof(rings,h,height,cap,roof)
+   else pitchedRoof(rings,h,height,cap,roof,ornaments.chimney)
    for(const row of rings){
     const outline=points(row)
     for(let j=0;j<outline.length;j++){
@@ -161,10 +161,11 @@ export function buildings(parent,k,palette,texture,detail){
      }
      const n=Math.max(1,Math.round(len/Math.max(9,Math.min(18,h*.73))))
      const near=base<0&&detail(id,x,z,dx,dz,len,h,height,n,solid)
+     if(near)ornaments.cornice(id,x,z,dx,dz,len,h)
      if((near&&len/n>=5)||(height<6&&len>3)){
       for(let m=0;m<n;m++){
        const at=(u,v,d)=>[x+dx*(m+1-u)/n+nx*d,h-(h-base)*v,z+dz*(m+1-u)/n+nz*d]
-       windowWall(k,variant,len/n,h-base,at,stone,roof,height<6?palette[id%palette.length]:solid)
+       windowWall(k,variant,len/n,h-base,at,stone,roof,height<6?palette[id%palette.length]:solid,ornaments.windowBars)
       }
       continue
      }

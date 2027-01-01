@@ -731,8 +731,8 @@ test('Roof slopes follow map walls and preserve the opening of a courtyard',()=>
  for(const yard of [false,true]){
   const rings=[[0,0,100,0,100,100,0,100]]
   if(yard)rings.push([30,30,30,70,70,70,70,30])
-  const vertices=[],features=[]
-  pitchedRoof(rings,15,18,0,{vertex:(...v)=>vertices.push(v),quad:(...v)=>features.push(v)})
+  const vertices=[],features=[],pots=[]
+  pitchedRoof(rings,15,18,0,{vertex:(...v)=>vertices.push(v),quad:(...v)=>features.push(v)},(...p)=>pots.push(p))
   let area=0
   for(let i=0;i<vertices.length;i+=3){
    const [a,b,c]=vertices.slice(i,i+3)
@@ -741,7 +741,8 @@ test('Roof slopes follow map walls and preserve the opening of a courtyard',()=>
   assert.ok(Math.abs(area-(yard?336:400))<1e-5)
   assert.ok(vertices.some(([,y])=>y>15))
   assert.ok(vertices.every(([,y])=>y>=15&&y<=18))
-  assert.ok(features.some(([a])=>a[1]>18))
+  assert.ok(features.some(q=>q.slice(0,4).every(v=>v[1]===pots[0][1])))
+  assert.ok(pots.some(([,y])=>y+.31>18))
  }
 })
 test('Windows are recessed in the mesh with real reveals and projecting sills',()=>{
@@ -754,4 +755,80 @@ test('Windows are recessed in the mesh with real reveals and projecting sills',(
   assert.ok(trim.some(([,,d])=>d>0)&&trim.some(([,,d])=>d<0))
   assert.ok(panes.flat().every(Number.isFinite))
  }
+})
+import {pavingInstances} from './src/paving.js'
+import {springInstances} from './src/springs.js'
+import {facadeInstances} from './src/facade-instances.js'
+import {PerspectiveCamera} from 'three'
+
+function activeData(mesh){
+ return [mesh.instanceMatrix,mesh.instanceColor].map(a=>a.array.slice(0,mesh.count*a.itemSize))
+}
+test('Staggered granite is streamed in one draw and stays identical across laps, clients and budgets',()=>{
+ const road=roads[1],scene=new Scene(),update=pavingInstances(scene,road,true)
+ const mesh=scene.getObjectByName('Gatsten')
+ update(576)
+ const count=mesh.count,initial=activeData(mesh)
+ assert.equal(scene.children.length,1)
+ assert.ok(count>1000&&mesh.isInstancedMesh)
+ assert.ok(new Set(initial[1]).size>300)
+ assert.ok(new Set(initial[0].filter((_,i)=>i%16===0)).size>500)
+ update(576,true)
+ assert.ok(mesh.count<count)
+ update(891)
+ update(576+road.len)
+ assert.deepEqual(activeData(mesh),initial)
+ const other=new Scene()
+ pavingInstances(other,road,true)(576)
+ assert.deepEqual(activeData(other.children[0]),initial)
+ update(-3)
+ const wrap=activeData(mesh)
+ update(road.len-3)
+ assert.deepEqual(activeData(mesh),wrap)
+ const odd=new Scene(),sture=pavingInstances(odd,roads[0],true)
+ sture(604)
+ const one=activeData(odd.children[0])
+ sture(800);sture(604+roads[0].len)
+ assert.deepEqual(activeData(odd.children[0]),one)
+})
+test('Window profiles, cornice modules and chimney pots share one model each and leave the view',()=>{
+ const scene=new Scene(),f=facadeInstances(scene,true)
+ const wall=(u,v,d)=>[12*u,18*(1-v),d]
+ const flat={quad(){},vertex(){}}
+ windowWall(0,0,12,18,wall,flat,flat,null,f.windowBars)
+ f.cornice(42,12,0,-12,0,12,18)
+ f.chimney(2,19,0);f.chimney(3,19,0)
+ const update=f.finish(),cam=new PerspectiveCamera(65,1.8,.1,500)
+ cam.position.set(6,5,16);update(cam)
+ assert.equal(scene.children.length,3)
+ const bars=scene.getObjectByName('Spröjs'),trim=scene.getObjectByName('Taklister')
+ assert.ok(bars.count>=36&&trim.count>14)
+ assert.equal(scene.getObjectByName('Skorstenspipor').count,2)
+ const m=new Matrix4()
+ for(let i=0;i<bars.count;i++){
+  bars.getMatrixAt(i,m)
+  assert.ok(m.elements[14]<-.1&&m.elements[14]>-.22)
+  assert.ok(m.determinant()>0)
+ }
+ const original=activeData(trim)
+ cam.position.set(6,0,-44);update(cam)
+ assert.ok(scene.children.every(mesh=>!mesh.visible))
+ cam.position.set(6,5,16);update(cam)
+ assert.deepEqual(activeData(trim),original)
+})
+test('One helix geometry follows the rear mounts on four karts',()=>{
+ const scene=new Scene(),cars=[0,1,2,3].map(()=>({car:new Group()}))
+ const {mesh,update}=springInstances(scene,cars)
+ const camera=new Vector3()
+ update(camera)
+ assert.equal(mesh.count,8)
+ const before=new Matrix4(),after=new Matrix4()
+ mesh.getMatrixAt(0,before)
+ cars[0].car.position.x+=2
+ cars[2].car.visible=false
+ cars[3].car.position.z=30
+ update(camera);mesh.getMatrixAt(0,after)
+ assert.equal(mesh.count,4)
+ assert.ok(Math.abs(after.elements[12]-before.elements[12]-2)<.00001)
+ assert.ok(mesh.geometry.parameters.path.getPoint(.5).length()>.1)
 })

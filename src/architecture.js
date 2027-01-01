@@ -1,3 +1,4 @@
+import {stoneStreet} from './paving.js'
 import {facadeOrder} from './windows.js'
 import * as T from 'three'
 
@@ -177,7 +178,7 @@ export function streetscape(parent,r,k,texture){
  }
  for(let i=0;i<r.len;i++){
   const a=r.street[i],b=r.street[(i+1)%r.len],w=a.width
-  const paving=a.narrow||a.kind==="pedestrian"||k===1&&i>535&&i<611
+  const paving=stoneStreet(a,k,i)
   const hasCrossing=r.junctions.some(n=>i>=n-12&&i<n-9)
   const intersect=a.junction!==undefined
   const lanes=w>=8.25&&a.lanes<3?4:a.lanes

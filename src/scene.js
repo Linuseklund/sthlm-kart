@@ -1,3 +1,6 @@
+import {facadeInstances} from './facade-instances.js'
+import {pavingInstances} from './paving.js'
+import {springInstances} from './springs.js'
 import {mountChassis} from './kart.js'
 import {kartSize} from './dimensions.js'
 import {resolution} from './resolution.js'
@@ -196,7 +199,8 @@ function city(parent,r,k,live){
  }
  const kit={box,ball,cyl,cone,cap,roof,place,sign:localSign,flag,tree,round,
   origin(x,y,z,yaw=0,scale=1){localFrame={x,y,z,yaw};origin(x,y,z,yaw,0,scale)}}
- buildings(parent,k,palette,texture,frontage(r,kit))
+ const ornaments=facadeInstances(parent,live)
+ buildings(parent,k,palette,texture,frontage(r,kit),ornaments)
  const horizon=batch(parent,false,false,skyline())
  for(const [x,z,w,d,h,angle] of cityData[k].distant){
   horizon.origin(x,0,z,angle/100)
@@ -326,6 +330,7 @@ function city(parent,r,k,live){
   if(side<0)flag(side*r.finishOffset,1.82,0)
  }
  add()
+ return ornaments.finish()
 }
 export function scene(canvas,r,me){
  if(!renderer){
@@ -342,11 +347,13 @@ export function scene(canvas,r,me){
  streetscape(root,road,r.track,texture)
  // Only the road, sky, lights and vehicles need to be drawn twice in a chase.
  if(live)for(const obj of root.children)obj.layers.enable(1)
- city(root,road,r.track,live)
+ const updateFacade=city(root,road,r.track,live)
+ const updatePaving=pavingInstances(root,road,live)
  const tiles=root.children.filter(obj=>obj.userData.cell)
  const lastCull=v(Infinity,0,Infinity)
  renderer.shadowMap.needsUpdate=true
  const cars=r.players.map(p=>kart(root,p.look,p.i+1))
+ const springs=springInstances(root,cars)
  const police=policeCar(root,batch,vehicleShade,sign)
  const mirror=new T.PerspectiveCamera(29,3.5,.16,110)
  if(live){
@@ -414,6 +421,9 @@ export function scene(canvas,r,me){
  if(!reduce&&self.hit>.12)camera.position.y+=Math.sin(now*.095)*self.hit*.31
  const intro=showOpening(time)
  if(intro)cityView(camera,r.track,time)
+ const low=live&&ratio<.87
+ updateFacade(camera,low)
+ updatePaving(self.s,low)
  if(live&&camera.position.distanceToSquared(lastCull)>100){
   lastCull.copy(camera.position)
   for(const tile of tiles){
@@ -484,6 +494,7 @@ export function scene(canvas,r,me){
   cop.visible=!(showMirror&&unit.s<self.s&&self.s-unit.s<12)
  }
  police.flash(now)
+ springs.update(camera.position)
  renderer.render(root,camera)
  mirrorBox.hidden=!showMirror
  if(showMirror){
@@ -500,7 +511,9 @@ export function scene(canvas,r,me){
   renderer.setViewport(left,innerHeight-bottom,width,height)
   renderer.setScissor(left,innerHeight-bottom,width,height)
   renderer.setScissorTest(true)
+  springs.mesh.visible=false
   renderer.render(root,mirror)
+  springs.mesh.visible=springs.mesh.count>0
   renderer.setScissorTest(false)
   renderer.setViewport(0,0,innerWidth,innerHeight)
   cars[me].car.visible=true
