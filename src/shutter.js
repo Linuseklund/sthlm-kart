@@ -1,4 +1,6 @@
 import * as T from 'three'
+import {sunVector} from './environment.js'
+import {filmUniforms,printFilm,projectSun} from './film.js'
 
 // Fraction of one rendered interval, centred on the current camera pose.
 export const shutterFraction=180/360
@@ -62,6 +64,7 @@ const fragmentShader=`
  const float idScale=${idScale}.;
  uniform int maxPairs;
  varying vec2 uv0;
+ ${printFilm}
 
  vec3 expose(){
   vec4 center=texture2D(frameColor,uv0);
@@ -113,12 +116,13 @@ const fragmentShader=`
   return sum/weight;
  }
  void main(){
-  gl_FragColor=vec4(expose(),1.);
+  gl_FragColor=vec4(filmColor(expose()),1.);
   #include <colorspace_fragment>
+  gl_FragColor.rgb+=filmGrain(gl_FragColor.rgb);
  }
 `
 
-export function shutterPass(cars,me,patrol,springs,live){
+export function shutterPass(cars,me,patrol,springs,live,reduce=false){
  const actors=cars.filter((_,i)=>i!==me).map(state=>state.car)
  actors.push(patrol)
  const labels=new Map()
@@ -139,6 +143,7 @@ export function shutterPass(cars,me,patrol,springs,live){
  })
  const size=new T.Vector2()
  const uniforms={
+  ...filmUniforms(),
   frameColor:{value:target.texture},frameDepth:{value:target.depthTexture},
   pixels:{value:size},previousClip:{value:history.maps},farDepth:{value:1},
   maxPairs:{value:6},shutter:{value:0}
@@ -164,7 +169,9 @@ export function shutterPass(cars,me,patrol,springs,live){
    target.samples=!live&&!low&&size.x*size.y<=1000000?4:0
   }
   uniforms.farDepth.value=-camera.projectionMatrix.elements[10]
-  uniforms.shutter.value=history.advance(camera,now,intro,reset||resize)?shutterFraction:0
+  projectSun(uniforms.sunImage.value,camera,sunVector,size.y)
+  uniforms.grainFrame.value=reduce?0:Math.floor(now*24/1000)%4096
+  uniforms.shutter.value=!reduce&&history.advance(camera,now,intro,reset||resize)?shutterFraction:0
   uniforms.maxPairs.value=low?2:live?4:7
   renderer.setRenderTarget(target)
   renderer.render(root,camera)

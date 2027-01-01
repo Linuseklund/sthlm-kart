@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {environment,lightingMap,panorama,soften} from './environment.js'
+import {shoulder} from './film.js'
 import {variation} from './instances.js'
 
 // Roughness, metallic fraction and weathering profile. Base pigment comes
@@ -165,7 +166,7 @@ const weathering=`
  float ao=(.52+.48*openSky)*cavity;
 `
 const indirect=`
- reflectedLight.indirectDiffuse*=ao;
+ reflectedLight.indirectDiffuse*=ao*vec3(.91,.984,1.045);
  vec3 bounce=vec3(1.,.53,.25)*fieldSample.b*.27*(1.-smoothstep(9.,23.,streetPosition.y));
  reflectedLight.indirectDiffuse+=bounce*material.diffuseColor*cavity;
  float gloss=max(metalnessFactor,1.-smoothstep(.5,.75,roughnessFactor));
@@ -203,11 +204,11 @@ export function pbr(type,options={},mixed=false,moving=false){
     eyeShadow=(directionalShadowMatrix[0]*vec4(cameraPosition,1.)).xyz;
    #endif
   `)
-  shader.fragmentShader=vary+panorama+lightingMap+'uniform sampler2D wearMap;\n'+shader.fragmentShader
+  shader.fragmentShader=vary+panorama+lightingMap+shoulder+'uniform sampler2D wearMap;\n'+shader.fragmentShader
    .replace('void main() {',atmosphere+'\nvoid main() {')
    .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n'+weathering)
    .replace('#include <aomap_fragment>','#include <aomap_fragment>\n'+indirect)
-   .replace('#include <opaque_fragment>','outgoingLight=throughAir(outgoingLight,streetPosition);\n#include <opaque_fragment>')
+   .replace('#include <opaque_fragment>','outgoingLight=throughAir(outgoingLight,streetPosition);\n outgoingLight=highlights(outgoingLight);\n#include <opaque_fragment>')
    .replace('#include <fog_fragment>','')
  }
  return mat

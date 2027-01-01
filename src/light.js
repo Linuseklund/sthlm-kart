@@ -1,5 +1,6 @@
 import * as T from 'three'
 
+import {shoulder} from './film.js'
 import {environment,lightingFor,sunVector,skylight,panorama,soften} from './environment.js'
 
 export function daylight(root,road,k,live=false){
@@ -101,11 +102,12 @@ export function sky(parent){
   void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position.z=gl_Position.w;}`,
   fragmentShader:`varying vec3 dir;
   ${panorama}
+  ${shoulder}
   void main(){
    vec3 d=normalize(dir);
    vec3 sky=sunset(d,0.);
    float disc=1.-smoothstep(.0041,.0059,distance(d,settingSun));
-   gl_FragColor=vec4(mix(sky,vec3(1.,.98,.86),disc),1.);
+   gl_FragColor=vec4(highlights(mix(sky,vec3(4.,3.,1.95),disc)),1.);
    #include <colorspace_fragment>
   }`
  })

@@ -349,7 +349,7 @@ function city(parent,r,k,live){
 export function scene(canvas,r,me){
  const reduce=!!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches
  if(!renderer){
- renderer=new T.WebGLRenderer({canvas,antialias:reduce,powerPreference:'high-performance'})
+ renderer=new T.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance'})
  renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap
  renderer.shadowMap.autoUpdate=false
  }
@@ -384,7 +384,7 @@ export function scene(canvas,r,me){
  const skidMarks=new T.InstancedMesh(new T.PlaneGeometry(.21,1.3),new T.MeshBasicMaterial({color:0x151721,transparent:true,opacity:.58,depthWrite:false}),180)
  skidMarks.count=0;skidMarks.frustumCulled=false;root.add(skidMarks)
  const print=new T.Object3D()
- const shutter=reduce?null:shutterPass(cars,me,police.car,springs.mesh,live)
+ const shutter=shutterPass(cars,me,police.car,springs.mesh,live,reduce)
  let rubber=0,lastSkid=-1,viewSpeed=0,kick=0,roll=0,heading,prevS
  const particles=Array.from({length:36},()=>{
  const m=new T.Mesh(new T.OctahedronGeometry(.052),new T.MeshBasicMaterial({color:yellow}));root.add(m);m.visible=false;return m
@@ -512,8 +512,7 @@ export function scene(canvas,r,me){
  }
  police.flash(now)
  springs.update(camera.position)
- if(shutter)shutter.draw(renderer,root,camera,now,intro,reset,ratio<.87)
- else renderer.render(root,camera)
+ shutter.draw(renderer,root,camera,now,intro,reset,ratio<.87)
  mirrorBox.hidden=!showMirror
  if(showMirror){
   // Live second 3D view. No screenshot or pre-rendered police animation.
@@ -530,8 +529,7 @@ export function scene(canvas,r,me){
   renderer.setScissor(left,innerHeight-bottom,width,height)
   renderer.setScissorTest(true)
   springs.mesh.visible=false
-  if(shutter)shutter.mirror(renderer,root,mirror)
-  else renderer.render(root,mirror)
+  shutter.mirror(renderer,root,mirror)
   springs.mesh.visible=springs.mesh.count>0
   renderer.setScissorTest(false)
   renderer.setViewport(0,0,innerWidth,innerHeight)
@@ -539,7 +537,7 @@ export function scene(canvas,r,me){
  }
  }
  previous=()=>{
- shutter?.dispose()
+ shutter.dispose()
  const disposed=new Set()
  root.traverse(o=>{
  if(o.isInstancedMesh){o.dispose();if(o===skidMarks||o.userData.ownGeometry)o.geometry.dispose()}

@@ -73,11 +73,13 @@ npm test
 npm run build
 ```
 
-## Kamera och rörelseoskärpa
+## Kamera, rörelseoskärpa och färg
 
 Kameran har 180° slutare. Exponeringen motsvarar halva intervallet mellan de två senaste bildrutorna, exempelvis 1/120 sekund vid 60 bilder per sekund. Spelet uppskattar varje bildpunkts rörelse från djupet och kamerans förflyttning, vridning och synfält. Övriga kartar och polisbilen har egna rörelseberäkningar. Den egna karten och föraren hålls skarpa. Backspegeln och instrumenten visas utan oskärpa.
 
 Det här är en approximation med den synliga bilden. Ytor bakom föremål eller utanför bild kan inte återges exakt under exponeringen. Spelet minskar antalet prover vid låg upplösning, hoppar över effekten vid kameraklipp och längre pauser och följer enhetens inställning för minskad rörelse när loppet börjar.
+
+Himlen och belysta material får en mjuk övergång till vitt innan bilden lagras. Efter rörelseoskärpan får ljusa ytor en varm ton och skuggorna en kallare ton. Solglöden följer solskivan och avtar när föremål skymmer den. Kameran mörkar bildhörnen svagt och lägger till fint, enfärgat filmkorn. Kornmönstret växlar 24 gånger per sekund och ligger stilla vid minskad rörelse. Instrument och knappar ligger ovanpå effekterna.
 
 ## Kör på eget nätverk
 

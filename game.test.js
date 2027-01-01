@@ -1004,3 +1004,54 @@ test('Exposure resets on a screen resize, stays at 180 degrees as sample count d
  assert.equal(post,4)
  pass.dispose()
 })
+
+import {projectSun} from './src/film.js'
+import {sunVector} from './src/environment.js'
+
+test('Sun glow follows the 7 degree disc under camera roll, zoom and screen rotation, never camera translation',()=>{
+ const camera=new PerspectiveCamera(55,2,.15,600)
+ const image=new Vector3()
+ for(const aspect of [2,.48]){
+  camera.aspect=aspect
+  camera.fov=aspect<1?72:54
+  camera.updateProjectionMatrix()
+  camera.position.set(0,0,0)
+  camera.lookAt(sunVector)
+  camera.rotateY(.12)
+  camera.rotateZ(.18)
+  camera.updateMatrixWorld()
+  const ref=sunVector.clone().multiplyScalar(400).project(camera)
+  projectSun(image,camera,sunVector,500)
+  assert.ok(Math.abs(image.x-(ref.x+1)*.5)<1e-8)
+  assert.ok(Math.abs(image.y-(ref.y+1)*.5)<1e-8)
+  assert.ok(Math.abs(image.z-250/Math.tan(camera.fov*Math.PI/360))<1e-6)
+  const copy=image.clone()
+  camera.position.set(1200,12,-2300)
+  camera.updateMatrixWorld()
+  assert.ok(copy.distanceTo(projectSun(image,camera,sunVector,500))<1e-7)
+  camera.rotateY(Math.PI)
+  camera.updateMatrixWorld()
+  assert.equal(projectSun(image,camera,sunVector,500).z,0)
+ }
+})
+test('Reduced motion retains the film pass with stationary grain and zero exposure blur',()=>{
+ for(const reduced of [true,false]){
+  const pass=shutterPass([{car:new Group()}],0,new Group(),new Group(),true,reduced)
+  const city=new Scene(),camera=new PerspectiveCamera()
+  camera.lookAt(sunVector);camera.updateMatrixWorld()
+  const frames=[]
+  const renderer={
+   getDrawingBufferSize:s=>s.set(430,850),
+   setRenderTarget(){},
+   render(scene){
+    if(scene===city)return
+    const {grainFrame,shutter,sunImage}=scene.children[0].material.uniforms
+    assert.ok(sunImage.value.z>0)
+    frames.push([grainFrame.value,shutter.value])
+   }
+  }
+  for(const time of [1000,1017,1050])pass.draw(renderer,city,camera,time,false,false,false)
+  assert.deepEqual(frames,reduced?[[0,0],[0,0],[0,0]]:[[24,0],[24,.5],[25,.5]])
+  pass.dispose()
+ }
+})
