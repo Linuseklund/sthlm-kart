@@ -223,3 +223,8 @@ button{font-size:16px;min-height:36px;border-radius:10px}.primary{min-height:43p
  .atlas h2{margin:0;text-align:center}
  .atlas p{align-self:start;margin:0}
 }
+.source{display:block;color:#dbeafa;text-align:center;text-decoration:underline;font:14px Barlow,sans-serif;margin:11px 0 0;grid-column:1/-1}
+#hud #map{overflow:visible}
+#map svg{border-radius:15px}
+#map .source{pointer-events:none;position:absolute;top:100%;right:0;margin:3px 0 0;padding:1px 4px;line-height:1.15;background:#071733d4;border-radius:4px;font-size:10px;color:white;text-decoration:none}
+@media (max-height:530px) and (orientation:landscape){.atlas .source{grid-column:2}.atlas svg{grid-row:1/4}}

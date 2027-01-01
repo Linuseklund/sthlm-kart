@@ -1,6 +1,6 @@
 # STHLM Kart
 
-Svenskt arkadracingspel för 1–4 personer. Välj förarnamn och en av fyra folkdräktsinspirerade förare. Kör tre varv och vinn dalahästen. Banorna är fria tolkningar av Stockholm. Avstånd, höjdskillnader och gatunät har anpassats till racing.
+Svenskt arkadracingspel för 1–4 personer. Välj förarnamn och en av fyra folkdräktsinspirerade förare. Först över mål vinner dalahästen. Alla sex banorna bygger på Stockholms gatunät och byggnadskonturer från OpenStreetMap.
 
 ## Spela
 
@@ -8,22 +8,44 @@ Svenskt arkadracingspel för 1–4 personer. Välj förarnamn och en av fyra fol
 
 **Skapa lopp** öppnar banval och sedan ett rum. Dela inbjudan eller ge kompisarna den fem tecken långa rumskoden. Varje spelare använder sin egen telefon. På startsidan väljer de **Gå med**, eller rumsknappen om de har öppnat en inbjudningslänk. Värden startar när alla är med.
 
-Gasa på rakorna och släpp gasen eller bromsa inför kurvorna. Styr med pilarna. Dra tummen mellan knapparna för att växla. Håll gasen inne och styr in i en kurva i fart för att drifta. Släpp styrningen när indikatorn blir gul och håll kvar gasen för att få boost. När du släpper gasen avbryts boosten och bilen rullar tills den stannar. På tangentbord används WASD eller piltangenterna. Först efter tre varv vinner. Övriga får 45 sekunder på sig efter vinnaren. Maximal tävlingstid är sex minuter.
+Gasa på rakorna och släpp gasen eller bromsa inför kurvorna. Styr med pilarna. Dra tummen mellan knapparna för att växla. Håll gasen inne och styr in i en kurva i fart för att drifta. Släpp styrningen när indikatorn blir gul och håll kvar gasen för att få boost. När du släpper gasen avbryts boosten och bilen rullar tills den stannar. På tangentbord används WASD eller piltangenterna. Övriga får upp till 45 sekunder på sig efter vinnaren, 75 sekunder på Brovarvet. Tidsgränsen är sex minuter, på Brovarvet drygt åtta minuter.
 
 Toppfarten är ungefär 184 km/h och med boost kan du nå 220 km/h. Går du in i en kurva för fort kan bilen börja sladda. Släpp gasen och styr tillbaka mot körbanan. Det finns inga sargkanter. Trottoaren bromsar bilen och du kan krocka med fasader, träd, stolpar och parkerade bilar. Efter en krasch ställs bilen tillbaka på gatan.
 
 I både sololopp och privata rum kan en polisbil börja jaga en snabb förare. Den jagade ser avståndet och en backspegel. Alla ser polisen på kartan. Håll undan tills jakten tar slut. Vid kontakt med polisen tappar du fart.
 
-| Bana | Hållpunkter |
-| --- | --- |
-| Stureplansrundan | Svampen, Humlegården, Kungstornen |
-| Gamla stan | Skeppsbron, Slottsbacken, Stortorget |
-| Södermalm | Slussen, Katarinahissen, Medborgarplatsen |
-| Strandvägen | Nybroplan, Dramaten, spårvagn och kaj |
-| Vasastan | Odenplan, Gustav Vasa kyrka, Stadsbiblioteket |
-| Brovarvet | Centralbron, Riddarholmen, Västerbron, Stadshuset |
+| Bana | Längd | Varv | Hållpunkter |
+| --- | ---: | ---: | --- |
+| Stureplansrundan | 1088 m | 3 | Svampen, Humlegården, Östermalmstorg |
+| Gamla stan | 1506 m | 3 | Skeppsbron, Slottsbacken, Stortorget |
+| Södermalm | 2553 m | 2 | Slussen, Katarinahissen, Medborgarplatsen |
+| Strandvägen | 2530 m | 2 | Nybroplan, Dramaten, spårvagn och kaj |
+| Vasastan | 1094 m | 3 | Odenplan, Gustaf Vasa kyrka, Stadsbiblioteket |
+| Brovarvet | 7540 m | 1 | Centralbron, Riddarholmen, Västerbron, Stadshuset |
 
-Vid banvalet öppnar **Visa karta** en karta med norr uppåt, startflagga och färdriktning. Gator och kajer är förenklade för de korta varven. I loppet visar minikartan spelarna, körriktningen och eventuell polis.
+Vid banvalet öppnar **Visa karta** en karta med norr uppåt, startflagga och färdriktning. Kartan och körvyn använder samma koordinater i meter. I loppet visar minikartan spelarna, körriktningen och eventuell polis.
+
+## Kartdata och licens
+
+Kartdata © [OpenStreetMaps bidragsgivare](https://www.openstreetmap.org/copyright), hämtade via [BBBike Stockholm](https://download.bbbike.org/osm/bbbike/Stockholm/Stockholm.osm.pbf). Den bearbetade databasen finns i [src/geo på GitHub](https://github.com/Linuseklund/sthlm-kart/tree/main/src/geo) och delas under [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
+
+`path*.json` innehåller rundor på det kartlagda vägnätet, gatunamn, korsningar och avstånd till fasader. `city*.json` innehåller byggnadskonturer, sidogator, parker, träd och vatten. Plan geometri har origo vid 59,33° N och 18,07° Ö. X växer österut och Z söderut. Linjer och polygoner lagras i femtedels meter. Träd och avlägsna hus har heltalskoordinater i meter.
+
+För körbarhet rundas skarpa kurvor av med upp till cirka fyra meter i denna version. Spelrutten kan gå mot enkelriktat, på gågator och över torg. Genom gränder i Gamla stan minskas kartarnas storlek och hastighet. Fasaderna är stiliserade. Höjder som saknas i underlaget uppskattas och broar, tunnlar, marknivåer, möblering och vissa landmärken är modellerade för spelet. Använd inte banorna för navigering.
+
+### Generera om data
+
+Det vanliga spelbygget använder de färdiga JSON-filerna. För att bearbeta en ny karta lokalt, kör följande i en separat Python-miljö från projektroten.
+
+```sh
+python -m pip install osmium "shapely>=2.1" networkx numpy
+curl -fLO https://download.bbbike.org/osm/bbbike/Stockholm/Stockholm.osm.pbf
+python tools/extract.py Stockholm.osm.pbf stockholm.pk
+python tools/export.py stockholm.pk
+npm test
+```
+
+Använd bara den lokalt genererade mellanfilen med pickle. Nya kartversioner kan ändra vägval. Kontrollera även skyltar, kameror, broarnas längd och landmärken när avstånden ändras.
 
 ## Kör på eget nätverk
 

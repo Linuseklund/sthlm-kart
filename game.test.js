@@ -1,10 +1,11 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {api} from './src/api.js'
-import {advance,driver,roads,ranking,laps} from './src/physics.js'
+import {advance,driver,roads,ranking} from './src/physics.js'
 import {dispatch,pursue} from './src/pursuit.js'
 import {openingPlaces,showOpening} from './src/places.js'
-import {planters,plazaTrees,bollards,streetAt} from './src/streets.js'
+import {streetAt} from './src/streets.js'
+import {cityData,points} from './src/cartography.js'
 import {Scene,Vector3} from 'three'
 import {daylight} from './src/light.js'
 import {courseMap,mapView,markerPositions} from './src/map.js'
@@ -16,11 +17,11 @@ function server(){
  return res.json()
  }
 }
-test('All tracks support three complete laps with computer drivers',()=>{
+test('All tracks support a full race with computer drivers',()=>{
  for(let track=0;track<roads.length;track++){
  const r={t:-3,track,players:[0,1,2,3].map(i=>driver('bot',i,i,true))}
- advance(r,140)
- for(const p of r.players){assert.ok(p.time>50&&p.time<140);assert.equal(p.s,laps*roads[track].len)}
+ advance(r,deadline(r))
+ for(const p of r.players){assert.ok(p.time>50&&p.time<=deadline(r));assert.equal(p.s,roads[track].laps*roads[track].len)}
  }
 })
 test('Only gas launches a kart. Steering, braking and recovery cannot accelerate it',()=>{
@@ -39,7 +40,7 @@ test('Only gas launches a kart. Steering, braking and recovery cannot accelerate
 })
 test('Steer under power for automatic drift, straighten for boost, lift to coast',()=>{
  const p=driver('Ada',0,0),r={track:0,t:0,players:[p]}
- Object.assign(p,{s:130,x:-3,v:28,input:9})
+ Object.assign(p,{s:174,x:-3,v:28,input:9})
  advance(r,.08);assert.equal(p.drift,false)
  advance(r,.74);assert.ok(p.drift&&p.charge>.54)
  const cancelled=structuredClone(r)
@@ -53,7 +54,7 @@ test('Steer under power for automatic drift, straighten for boost, lift to coast
 })
 test('Steer across a curb, hit a post and resume on gas',()=>{
  const p=driver('Ada',0,0),r={track:0,t:0,players:[p]}
- Object.assign(p,{s:35.3,x:4.7,input:9})
+ Object.assign(p,{s:-6,x:4.7,input:9})
  let furthest=0
  while(r.t<2.1&&!p.crash){
   advance(r,r.t+tick)
@@ -69,7 +70,7 @@ test('Contact pushes opponents apart, finish time decides winner',()=>{
  a.x=-.5;b.x=.5;a.dx=9
  const r={track:0,t:0,players:[a,b]}
  advance(r,.02);assert.ok(b.dx>0&&b.hit&&a.x<-.5)
- a.s=b.s=roads[0].len*laps-.1;a.v=12;b.v=27
+ a.s=b.s=roads[0].len*roads[0].laps-.1;a.v=12;b.v=27
  advance(r,.1);assert.equal(ranking(r.players)[0],b)
 })
 test('Four concurrent clients, authorization, countdown, full race and rematch',async(t)=>{
@@ -88,7 +89,7 @@ test('Four concurrent clients, authorization, countdown, full race and rematch',
  now+=3000
  assert.equal((await call('sync',users[0])).players[0].s,-3)
  let states,sawPolice=false
- for(let i=0;i<1300;i++){
+ for(let i=0;i<2500;i++){
  now+=100
  states=await Promise.all(users.map(u=>call('sync',u)))
  for(const s of states)assert.ok(!s.error)
@@ -112,7 +113,7 @@ import {tick,deadline} from './src/physics.js'
 import {route,inputs} from './src/session.js'
 import {district,districts} from './src/stockholm.js'
 test('A shunt over the line cannot backdate the result',()=>{
- const line=laps*roads[0].len
+ const line=roads[0].laps*roads[0].len
  const front=driver('Ada',0,0),rear=driver('Svea',1,1)
  front.s=line-.1;rear.s=line-2.2;front.x=rear.x=0
  const r={t:60,track:0,players:[front,rear]}
@@ -145,7 +146,7 @@ test('Solo grid of one human and three rivals reaches the finish on every track'
    assert.equal(district(track,s),n);seen.add(n)
   }
   human.input=1
-  advance(r,200)
+  advance(r,deadline(r))
   assert.ok(human.time>0&&human.time<=deadline(r),road.name)
   assert.ok(players.every(p=>p.time>0),road.name)
  }
@@ -236,10 +237,10 @@ test('Leaving the road causes contact with scenery or a fall from the bridge',()
  }
 })
 test('Lift before a sharp bend to avoid the high speed slide',()=>{
- const road=roads[0]
- const corner=road.samples.reduce((a,b,i)=>Math.abs(b.turn)>Math.abs(road.samples[a].turn)?i:a,0)
+ // The tight bend on the Riddarfjärdsavfarten ramp.
+ const track=5,road=roads[track],corner=1018
  const run=input=>{
-  const p=driver('Ada',0,0),r={track:0,t:0,players:[p]}
+  const p=driver('Ada',0,0),r={track,t:0,players:[p]}
   Object.assign(p,{s:corner-48,v:51,input,x:0})
   let slip=0
   while(!p.crash&&p.s<corner+8&&r.t<2){
@@ -286,22 +287,41 @@ test('Each opening has a location and gives control back before the final second
  assert.equal(showOpening(-1),false)
  assert.equal(showOpening(0),false)
 })
-test('Landmark props cannot be driven through from the street',()=>{
- for(const [k,props] of [[0,[...planters,...plazaTrees]],[3,bollards]]){
-  for(const [s,x,w] of props){
-   const street=streetAt(roads[k],s)
-   const edge=street[x<0?'left':'right']
-   assert.ok(edge.x<=Math.abs(x)-w/2)
-   assert.ok(edge.x>=street.width)
-  }
+test('The race passes the actual Stockholm landmarks and uses their mapped footprints',()=>{
+ const anchors=[
+  [1347941203,154.5,-682.5,11,45,'Birger Jarlsgatan'],
+  [406181935,34,559,3,18,'Stortorget'],
+  [103570725,180,1123,43,5,'Katarinavägen'],
+  [24210110,391,-346,36,23,'Sibyllegatan'],
+  [35275663,-1272,-1392,71,24,'Karlbergsvägen'],
+  [29368,-797,304,93,30,'Hantverkargatan']
+ ]
+ for(const [k,[id,x,z,range,wall,name]] of anchors.entries()){
+  const road=roads[k],dist=(a,b)=>Math.hypot(a-x,b-z)
+  const d=road.samples.map(p=>dist(p.x,p.z))
+  const nearest=d.indexOf(Math.min(...d))
+  assert.ok(d[nearest]<range,road.name)
+  assert.equal(road.street[nearest].name,name)
+  const building=cityData[k].buildings.find(b=>b[0]===id)
+  assert.ok(points(building[2]).some(p=>dist(...p)<wall),road.name)
+  assert.equal(road.data.limits.length,2*road.len)
+  assert.ok(road.street.every(s=>s.width>0&&s.left.x>0&&s.right.x>0))
+ }
+})
+test('The column of Svampen and the tram block the kart at their mapped offsets',()=>{
+ for(const [k,s,x,kind] of [[0,173,10.42,'post'],[3,580,12,'tram']]){
+  const street=streetAt(roads[k],s)
+  assert.equal(street.right.kind,kind)
+  assert.ok(street.right.x<x-2&&street.right.x>=street.width)
  }
 })
 test('Every lane, bridge and sidewalk stays within the sun shadow map',()=>{
  for(const [k,road] of roads.entries()){
-  const {sun,direction}=daylight(new Scene(),road,k)
+  const {sun,direction,focus}=daylight(new Scene(),road,k)
   assert.ok(direction.y>.5)
   const p=new Vector3()
   for(const a of road.samples)for(const edge of [-18,18]){
+   focus(p.set(a.x,a.y,a.z))
    p.set(a.x+edge*Math.cos(a.h),a.y,a.z+edge*Math.sin(a.h)).applyMatrix4(sun.shadow.matrix)
    assert.ok(p.x>0&&p.x<1&&p.y>0&&p.y<1&&p.z>0&&p.z<1,road.name)
   }
@@ -319,4 +339,17 @@ test('Start grid markers remain distinct and all map sizes follow the race geome
   for(const a of dots)for(const b of dots)if(a!==b)assert.ok(Math.hypot(a.x-b.x,a.z-b.z)*scale>20)
  }
  assert.match(courseMap(5,'detail'),/Riddarfjärden/)
+})
+test('A group of four stays inside the minimap along the full circuit',()=>{
+ for(const [k,road] of roads.entries()){
+  const {scale,dx,dy}=mapView(k)
+  const drivers=[0,1,2,3].map(i=>driver('Ada',i,i))
+  for(let s=0;s<road.len;s+=7){
+   const dots=markerPositions(k,drivers.map(p=>({...p,s:s+p.s})))
+   for(const p of dots){
+    assert.ok(Math.abs(p.x*scale+dx-180)<=162,road.name)
+    assert.ok(Math.abs(p.z*scale+dy-180)<=162,road.name)
+   }
+  }
+ }
 })

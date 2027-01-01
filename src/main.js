@@ -3,7 +3,7 @@ import {openingPlaces,showOpening} from './places.js'
 import {courseMap,markerPositions} from './map.js'
 import {district} from './stockholm.js'
 import {route,inputs} from './session.js'
-import {roads,point,driver,advance,laps,clamp,ranking,clothes,colors,mod,deadline,tick,approaching} from './physics.js'
+import {roads,point,driver,advance,clamp,ranking,clothes,colors,mod,deadline,tick,approaching} from './physics.js'
 import {scene} from './scene.js'
 import {sound} from './sound.js'
 const $=id=>document.getElementById(id)
@@ -42,6 +42,7 @@ const circle=(a,n,title,cls='')=>`<button class="circle ${cls}" data-a="${a}" ar
 const avatar=(i,select=false)=>`<${select?'button':'span'} style="--pos:${i%2*100}% ${Math.floor(i/2)*100}%" class="face ${select&&look===i?'active':''}" ${select?'data-a="look'+i+'" aria-pressed="'+(look===i)+'"':''} aria-label="${clothes[i]}" title="${clothes[i]}"></${select?'button':'span'}>`
 const heading=(t,a='home',extra='')=>`<div class="heading">${circle(a,'back','Tillbaka')}<h2>${t}</h2>${extra}</div>`
 const primary=(a,t,ic='flag')=>btn(a,t,ic,'primary')
+const attribution='<a class="source" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap-bidragsgivare</a>'
 const time=t=>[Math.floor(t/60),Math.floor(t%60),Math.floor(t*100%100)].map(n=>String(n).padStart(2,'0')).join(':').replace(/:(\d\d)$/,',$1')
 const names=['Alva','Viggo','Elsa','Olle','Siv','Ture','Saga','Malte','Maja','Arvid','Freja','Tage']
 let name='',look=0,track=0,mode,screen='home',room,key,world,race,me=0,request=0,timer,toastTimer,offset=0,simTime=0,renderState=[],lastFrame=0,paused=false,waiting=false,syncing=false,lastCount,invite=/^#RUM=([A-HJ-NP-Z2-9]{5})$/.exec(location.hash.toUpperCase())?.[1]||''
@@ -77,7 +78,7 @@ function save(){
 }
 function choose(){
  screen='tracks'
- panel.innerHTML=heading('Välj bana',room?'leave':'home',btn('atlas','Visa karta',null,'atlasButton'))+roads.map((r,i)=>`<button class="track ${track===i?'active':''}" data-a="track${i}">${courseMap(i)}<div>${r.name}<span class="small">${r.desc}</span></div></button>`).join('')+primary('go',mode==='solo'?'Starta lopp':room?'Nytt lopp':'Skapa rum')
+ panel.innerHTML=heading('Välj bana',room?'leave':'home',btn('atlas','Visa karta',null,'atlasButton'))+roads.map((r,i)=>`<button class="track ${track===i?'active':''}" data-a="track${i}">${courseMap(i)}<div>${r.name}<span class="small">${r.desc}</span></div></button>`).join('')+primary('go',mode==='solo'?'Starta lopp':room?'Nytt lopp':'Skapa rum')+attribution
 }
 function join(){
  screen='join'
@@ -87,24 +88,24 @@ function join(){
  $('code').onkeydown=e=>{if(e.key==='Enter')handle('enter')}
 }
 function people(ps,done=false){
- return '<div class="list">'+ps.map((p,i)=>`<div class="person">${done?(i+1)+'.':''}${avatar(p.look)}<span class="name">${esc(p.name)}${p.i===me?' (du)':''}</span><span class="small">${done?p.time?time(p.time):p.left?'Lämnat':room?.stage==='race'?'Kör …':!room&&race.players[me].time?Math.ceil(roads[race.track].len*laps-p.s)+' m kvar':'Bröt':room.host===p.i?'Värd':clothes[p.look]}</span></div>`).join('')+'</div>'
+ return '<div class="list">'+ps.map((p,i)=>`<div class="person">${done?(i+1)+'.':''}${avatar(p.look)}<span class="name">${esc(p.name)}${p.i===me?' (du)':''}</span><span class="small">${done?p.time?time(p.time):p.left?'Lämnat':room?.stage==='race'?'Kör …':!room&&race.players[me].time?Math.ceil(roads[race.track].len*roads[race.track].laps-p.s)+' m kvar':'Bröt':room.host===p.i?'Värd':clothes[p.look]}</span></div>`).join('')+'</div>'
 }
 function lobby(){
  screen='lobby'
  const host=me===room.host
- panel.innerHTML=heading('Stureplan','exit')+`<div class="small">${roads[room.track].name} · ${laps} varv</div><div class="invite"><div><div class="small">Rumskod</div><strong>${room.code}</strong></div>${circle('share','copy','Dela länk och rumskod')}</div><div class="label">Förare <strong>${room.players.length} / 4</strong></div>`+people(room.players)+(host?primary('start','Starta lopp'):'<p class="small">Väntar på att värden startar …</p>')
+ panel.innerHTML=heading('Stureplan','exit')+`<div class="small">${roads[room.track].name} · ${roads[room.track].laps} varv</div><div class="invite"><div><div class="small">Rumskod</div><strong>${room.code}</strong></div>${circle('share','copy','Dela länk och rumskod')}</div><div class="label">Förare <strong>${room.players.length} / 4</strong></div>`+people(room.players)+(host?primary('start','Starta lopp'):'<p class="small">Väntar på att värden startar …</p>')
  if(host&&room.players.length<2){panel.lastElementChild.disabled=true;panel.lastElementChild.textContent='Väntar på förare'}
 }
 const horse=`<svg viewBox="0 0 160 127"><path fill="#ffc21d" stroke="#ffed87" stroke-width="3" d="M37 105h86l8 18H29Z"/><path fill="#ed302b" stroke="#ffce41" stroke-linejoin="round" stroke-width="3" d="M24 99l5-44-11-17 24 7h40l15-36 11 8 10-10 1 15 24 22-12 12-18-8-3 51H91l-6-22H58L45 99Z"/><path fill="#156f8e" stroke="#ffcd1d" stroke-width="5" d="M43 45q21 45 38 0ZM87 37l27 18-3 12-29-20Z"/><circle cx="113" cy="31" r="3" fill="#121730"/><path stroke="#fff4b1" fill="none" stroke-width="4" d="M101 18 91 35m31 14 12-12M32 89h16m44 0h17M53 49l10 8 8-8"/></svg>`
 function results(){
  const order=ranking(room?.players||race.players),winner=order[0]
  if(!modal.open)modal.showModal()
- modal.innerHTML=`<div class="win">${winner.time?horse:''}<h2>${winner.time?esc(winner.name)+' vann!':'Tiden är ute'}</h2><p class="small">${roads[race.track].name} · ${laps} varv</p></div>`+people(order,true)+(room?.stage==='race'?'<p class="small">Väntar på övriga förare …</p>':!room||room.host===me?primary('rematch','Kör igen'):'<p>Väntar på värden …</p>')+'<div class="row">'+btn('leave','Till menyn','exit')+'</div>'
+ modal.innerHTML=`<div class="win">${winner.time?horse:''}<h2>${winner.time?esc(winner.name)+' vann!':'Tiden är ute'}</h2><p class="small">${roads[race.track].name} · ${roads[race.track].laps} varv</p>${attribution}</div>`+people(order,true)+(room?.stage==='race'?'<p class="small">Väntar på övriga förare …</p>':!room||room.host===me?primary('rematch','Kör igen'):'<p>Väntar på värden …</p>')+'<div class="row">'+btn('leave','Till menyn','exit')+'</div>'
  screen='results';sound.stop()
 }
 function info(exit=false){
  release();if(race&&!room){paused=true;sound.stop()}
- modal.innerHTML=circle('close','close','Stäng','close')+(exit?`<h2>Lämna loppet?</h2><p>${room?'De andra förarna kan fortsätta tävla.':'Din tid i det här loppet försvinner.'}</p><div class="row">${btn('leave','Lämna','exit')}${btn('close','Fortsätt')}</div>`:`<h2>Så spelar du</h2><p>Välj namn och folkdräkt. Skapa ett lopp och dela koden med upp till tre vänner, eller kör solo mot tre datorförare.</p><p><b>Styr</b> med pilarna. Släpp gasen före skarpa kurvor. Du kan preja andra förare, köra av vägen och krocka med hus.</p><p><b>Drifta</b> genom att hålla in Gas och styra in i kurvan i fart. När mätaren är gul släpper du styrningen men fortsätter gasa för att få en boost.</p><p><b>Blåljus?</b> Håll undan tills polisen ger upp. Om den hinner ikapp och nuddar dig tappar du fart.</p><p><b>På dator</b> använder du piltangenterna eller WASD.</p><p>Först över mål efter tre varv vinner dalahästen.</p>${primary('close','Jag fattar!','wheel')}`)
+ modal.innerHTML=circle('close','close','Stäng','close')+(exit?`<h2>Lämna loppet?</h2><p>${room?'De andra förarna kan fortsätta tävla.':'Din tid i det här loppet försvinner.'}</p><div class="row">${btn('leave','Lämna','exit')}${btn('close','Fortsätt')}</div>`:`<h2>Så spelar du</h2><p>Välj namn och folkdräkt. Skapa ett lopp och dela koden med upp till tre vänner, eller kör solo mot tre datorförare.</p><p><b>Styr</b> med pilarna. Släpp gasen före skarpa kurvor. Du kan preja andra förare, köra av vägen och krocka med hus.</p><p><b>Drifta</b> genom att hålla in Gas och styra in i kurvan i fart. När mätaren är gul släpper du styrningen men fortsätter gasa för att få en boost.</p><p><b>Blåljus?</b> Håll undan tills polisen ger upp. Om den hinner ikapp och nuddar dig tappar du fart.</p><p><b>På dator</b> använder du piltangenterna eller WASD.</p><p>Först över mål efter sista varvet vinner dalahästen.</p>${primary('close','Jag fattar!','wheel')}`)
  modal.showModal()
 }
 modal.oncancel=e=>{e.preventDefault();if(screen!=='results')handle('close')}
@@ -208,7 +209,7 @@ async function handle(a){
  else if(a==='dice')$('name').value=name=names[Math.floor(Math.random()*names.length)]
  else if(a==='atlas'){
   modal.innerHTML=circle('close','close','Stäng kartan','close')+
-   `<div class="atlas"><h2>${roads[track].name}</h2>${courseMap(track,'detail')}<p>${roads[track].len} m per varv · ${laps} varv</p></div>`
+   `<div class="atlas"><h2>${roads[track].name}</h2>${courseMap(track,'detail')}<p>${roads[track].len} m per varv · ${roads[track].laps} varv</p>${attribution}</div>`
   modal.showModal()
  }
  else if(a==='help')info()
@@ -292,7 +293,7 @@ let frameId
 function begin(r){
  cancelAnimationFrame(frameId);release(false);race=r;screen='race';renderState=structuredClone(r.players)
  modal.close();document.body.classList.add('play');hud.hidden=false;nav()
- hud.innerHTML=`<div id="stats"></div><div id="clock"></div><div id="district"></div><div id="warning" hidden></div><div id="mirror" hidden><span id="chase"></span></div><div id="limit" hidden></div><div id="map">${courseMap(track,'race',race.players,me)}</div><div id="count"></div><div id="speed"><b id="kmh"></b> km/h</div><div id="boost" hidden></div>
+ hud.innerHTML=`<div id="stats"></div><div id="clock"></div><div id="district"></div><div id="warning" hidden></div><div id="mirror" hidden><span id="chase"></span></div><div id="limit" hidden></div><div id="map">${courseMap(track,'race',race.players,me)}${attribution}</div><div id="count"></div><div id="speed"><b id="kmh"></b> km/h</div><div id="boost" hidden></div>
  ${r.players.map((p,i)=>`<div id="tag${i}" hidden class="tag">${esc(p.name)}</div>`).join('')}
  <div id="controls"><div class="pad"><button aria-label="Vänster" data-key="4">${icon('back')}</button><button aria-label="Höger" data-key="8">${icon('right')}</button></div><div class="pad"><button class="brake" data-key="2">Broms</button><button class="gas" data-key="1">Gas</button></div></div>
  <div id="keys">← → Styr &nbsp; ↑ Gas &nbsp; ↓ Broms</div>`
@@ -345,9 +346,9 @@ function frame(now){
  const place=intro?openingPlaces[track]:district(track,mod(p.s,road.len))
  if($('district').textContent!==place)$('district').textContent=place
  const remaining=Math.ceil(deadline(race)-race.t)
- $('limit').hidden=remaining>45||remaining<=0||!!p.time
+ $('limit').hidden=remaining>(race.track===5?75:45)||remaining<=0||!!p.time
  if(!$('limit').hidden)$('limit').textContent=remaining+' s kvar'
- const stats=`<div><b>${pos}</b>/${runners.length}</div><span>VARV ${clamp(1+Math.floor(p.s/road.len),1,laps)}/${laps}</span>`
+ const stats=`<div><b>${pos}</b>/${runners.length}</div><span>VARV ${clamp(1+Math.floor(p.s/road.len),1,road.laps)}/${road.laps}</span>`
  if($('stats').innerHTML!==stats)$('stats').innerHTML=stats
  $('clock').textContent=time(Math.max(0,p.time||race.t))
  const speed=String(Math.round(p.v*3.6))

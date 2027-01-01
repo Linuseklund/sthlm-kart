@@ -2,3 +2,7 @@ node_modules/
 dist/
 *.sqlite*
 .wrangler/
+
+__pycache__/
+*.osm.pbf
+*.pk

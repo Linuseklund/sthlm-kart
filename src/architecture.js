@@ -89,22 +89,7 @@ export function facades(parent,k,palette,texture){
   tiles.addEventListener('dispose',()=>source.removeEventListener('load',decorate))
  }
  tiles.anisotropy=4
- const positions=[],uv=[]
- const add=(m,w,h,d,index)=>{
-  for(const [x,y] of [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]]){
-   const q=new T.Vector3((x-.5)*w,y*h,d).applyAxisAngle(new T.Vector3(0,1,0),m.yaw)
-   positions.push(m.x+q.x,m.y+q.y,m.z+q.z)
-   uv.push((index%4+.004+x*.992)/4,1-(Math.floor(index/4)+.996-y*.992)/3)
-  }
- }
- function finish(){
-  const geo=new T.BufferGeometry()
-  geo.setAttribute('position',new T.Float32BufferAttribute(positions,3))
-  geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.computeVertexNormals()
-  const mesh=new T.Mesh(geo,new T.MeshLambertMaterial({map:tiles}))
-  mesh.receiveShadow=true;parent.add(mesh)
- }
- return {add,finish}
+ return tiles
 }
 function groundTexture(texture,surface){
  let seed=395
@@ -115,22 +100,43 @@ function groundTexture(texture,surface){
    const w=surface===1?32:64,h=surface===1?16:64
    for(let j=0;j<512/h;j++)for(let i=-1;i<512/w;i++){
     const a=surface===1?112+Math.floor(rand()*37):170+Math.floor(rand()*15)
+    const x=i*w+(j%2)*w*.5,y=j*h
     c.fillStyle='rgb('+a+','+(a-3)+','+(a-8)+')'
-    c.fillRect(i*w+(j%2)*w*.5,j*h,w-1,h-1)
+    c.beginPath();c.roundRect(x,y,w-1,h-1,surface===1?3:1.5);c.fill()
+    c.fillStyle='#ffefd648';c.fillRect(x+3,y,w-7,1.3)
+   }
+  }else{
+   // Aggregate and tyre wear are baked once and filtered with mipmaps.
+   for(let i=0;i<180;i++){
+    const x=rand()*512,y=rand()*512,r=rand()*46+6
+    const wash=c.createRadialGradient(x,y,0,x,y,r)
+    wash.addColorStop(0,rand()<.5?'#b49d8019':'#17121d29')
+    wash.addColorStop(1,'#10151f00')
+    c.fillStyle=wash;c.fillRect(x-r,y-r,r*2,r*2)
+   }
+   for(const x of [156,362]){
+    const fade=c.createLinearGradient(x-48,0,x+48,0)
+    fade.addColorStop(0,'#26273500');fade.addColorStop(.5,'#2627352b');fade.addColorStop(1,'#26273500')
+    c.fillStyle=fade;c.fillRect(x-48,0,96,512)
    }
   }
-  for(let i=0;i<18000;i++){
-   c.fillStyle=rand()<.5?'#ffffff1d':'#110e1224'
-   c.fillRect(rand()*512,rand()*512,1+rand()*2,1.7)
+  const image=c.getImageData(0,0,512,512)
+  const pixels=image.data
+  for(let i=0;i<pixels.length;i+=4){
+   const grain=(rand()+rand()-1)*(surface?28:41)
+   for(let channel=0;channel<3;channel++)pixels[i+channel]+=grain
   }
+  c.putImageData(image,0,0)
  })
  tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.anisotropy=4
  return tex
 }
 export function streetscape(parent,r,k,texture){
- const layers=Array.from({length:4},()=>({xyz:[],uv:[],rgb:[]}))
+ const layers=new Map()
  const strip=(i,x1,x2,color,y=0,layer=3,z1=x1,z2=x2)=>{
-  const {xyz,uv,rgb}=layers[layer],c=new T.Color(color)
+  const key=layer+4*Math.floor(i/180)
+  if(!layers.has(key))layers.set(key,{xyz:[],uv:[],rgb:[]})
+  const {xyz,uv,rgb}=layers.get(key),c=new T.Color(color)
   const vert=(offset,x)=>{
    const a=r.samples[(i+offset+r.len)%r.len]
    xyz.push(a.x+x*Math.cos(a.h),a.y+y,a.z+x*Math.sin(a.h))
@@ -140,80 +146,44 @@ export function streetscape(parent,r,k,texture){
  }
  for(let i=0;i<r.len;i++){
   const a=r.street[i],b=r.street[(i+1)%r.len],w=a.width
-  const paving=k===1&&i>210&&i<558
+  const paving=a.narrow||k===1&&i>520&&i<605
   const hasCrossing=r.junctions.some(n=>i>=n-12&&i<n-9)
   const intersect=a.junction!==undefined
   strip(i,-w,w,0xffffff,0,paving?1:0,-b.width,b.width)
   if(i<2){
    // A flush painted grid marks the finish without an overhead gantry.
-   const size=w/Math.floor(w)
+   const size=w/Math.max(1,Math.floor(w))
    for(let j=-Math.floor(w);j<Math.floor(w);j++)strip(i,j*size,(j+1)*size,(i+j)%2?0xf9f3dc:0x282932,.024)
   }else if(hasCrossing){
    for(let x=-Math.floor(w)+.4;x<w-.7;x+=1.03)strip(i,x,x+.55,0xf5f2dd,.022)
   }else if(!intersect&&!paving&&i%7<3)strip(i,-.074,.074,0xf4efd4,.021)
   for(const side of [-1,1]){
    const x=side*w,xx=side*b.width
-   const edge=a.bridge?8.8:a.quay===side?14.5:18
-   if(edge===18){
-    // Retain a continuous city block behind the curb, including side streets.
-    const end=k===2?24:36
-    strip(i,side*16,side*end,0x928d82,-.48,3)
-   }
-   if(k===0&&side>0&&i>=58&&i<=166)strip(i,9,16,0x71a439,.14)
-   if(intersect){
-    strip(i,x,side*edge,0xffffff,0,0,xx,side*edge)
-    if(i===a.junction)strip(i,x+side*2,side*edge,0xd3cfc5,.023)
-    continue
-   }
-   const plaza=k===0&&(i<40||i>r.len-33)||k===1&&i>=354&&i<=446||k===4&&i<60
-   strip(i,x,side*edge,plaza?0xe3d9cd:0xffffff,.115,plaza?1:2,xx,side*edge)
-   if(plaza){
-    for(let d=1.5;d<edge-w-1;d+=3.5)strip(i,x+side*d,x+side*(d+.19),0xe2d6c6,.133,3,xx+side*d,xx+side*(d+.19))
-   }else if(!a.bridge&&!a.narrow&&!a.quay&&(k===4||k===2||k===0)&&i>65){
+   const edge=a.bridge?8.8:Math.min(w+3.45,a[side<0?'left':'right'].x+1.1)
+   if(intersect&&!a.bridge)continue
+   if(!a.narrow)strip(i,x,side*edge,0xffffff,.115,2,xx,side*edge)
+   if(!a.bridge&&!a.narrow&&edge>w+2.6&&(k===4||k===2)&&i>65){
     strip(i,x+side*.35,x+side*1.76,0xb35f50,.132,3,xx+side*.35,xx+side*1.76)
-    if(i%5<2)strip(i,x+side*1.77,x+side*1.85,0xf2eee3,.134)
    }
-   strip(i,x-side*.2,x,0x44434a,.016,3,xx-side*.2,xx)
-   strip(i,x-side*.07,x+side*.21,0xcac0ad,.13,3,xx-side*.07,xx+side*.21)
+   if(a.narrow)continue
+   strip(i,x-side*.35,x,0x44434a,.016,3,xx-side*.35,xx)
+   if(!a.bridge&&i%29===7)for(let q=0;q<5;q++){
+    const offset=.055+.058*q
+    strip(i,x-side*offset,x-side*(offset+.032),0x212433,.023,3,xx-side*offset,xx-side*(offset+.032))
+   }
+   strip(i,x-side*.07,x+side*.21,i%2?0xcac0ad:0xb9b09f,.13,3,xx-side*.07,xx+side*.21)
    if(i>2&&w>6&&!hasCrossing&&i%10<4)strip(i,side*3.1,side*3.22,0xe9e5d7,.018)
-   if(side>0&&k===3&&i<224)for(const d of [1.32,2.95])strip(i,d,d+.095,0x333139,.024)
+   if(side<0&&k===3&&i<758)for(const d of [3.18,4.62])strip(i,d,d+.095,0x333139,.024)
   }
  }
- layers.forEach(({xyz,uv,rgb},i)=>{
+ const materials=Array.from({length:4},(_,i)=>new T.MeshLambertMaterial({map:i<3?groundTexture(texture,i):null,vertexColors:true,side:T.DoubleSide}))
+ layers.forEach(({xyz,uv,rgb},key)=>{
   if(!xyz.length)return
   const geo=new T.BufferGeometry()
   geo.setAttribute('position',new T.Float32BufferAttribute(xyz,3))
   geo.setAttribute('color',new T.Float32BufferAttribute(rgb,3))
   geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.computeVertexNormals()
-  const m=new T.Mesh(geo,new T.MeshLambertMaterial({map:i<3?groundTexture(texture,i):null,vertexColors:true,side:T.DoubleSide}))
+  const m=new T.Mesh(geo,materials[key%4])
   m.receiveShadow=true;parent.add(m)
  })
-}
-
-export function water(parent,k,texture){
- if(k===0||k===4){
-  const plaza=new T.Mesh(new T.PlaneGeometry(1250,1250),new T.MeshLambertMaterial({color:0xb8ab96}))
-  plaza.rotation.x=-Math.PI/2
-  plaza.position.y=-1.85
-  plaza.receiveShadow=true
-  parent.add(plaza)
-  return null
- }
- let seed=341
- const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
- const map=texture(512,512,c=>{
-  c.fillStyle='#378caa';c.fillRect(0,0,512,512)
-  for(let i=0;i<1950;i++){
-   c.fillStyle=rand()<.53?'#064d7626':rand()<.1?'#e7fbffa6':'#b8e3f331'
-   c.fillRect(512*rand(),512*rand(),2+rand()*39,1+rand()*3)
-  }
- })
- map.wrapS=map.wrapT=T.RepeatWrapping
- map.repeat.set(43,54)
- const lake=new T.Mesh(new T.PlaneGeometry(1250,1250,45,45),new T.MeshLambertMaterial({map}))
- lake.rotation.x=-Math.PI/2
- lake.position.y=k===2?-15:-3
- lake.receiveShadow=true
- parent.add(lake)
- return map
 }

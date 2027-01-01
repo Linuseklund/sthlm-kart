@@ -2,40 +2,47 @@ import {streetPlan,streetAt} from './streets.js'
 import {pursue} from './pursuit.js'
 export const clothes=['Dalarna','Leksand','Skåne','Jämtland']
 export const colors=['#ff403d','#318eff','#05bd8c','#ffab0c']
-export const laps=3
 export const clamp=(n,a,b)=>Math.max(a,Math.min(b,n))
 export const mod=(a,n)=>(a%n+n)%n
-// Coordinates on the XZ plane. Increasing distance points toward -Z on the grid.
+// Easting and southing in metres relative to 59.33° N, 18.07° E.
+// Generated from OpenStreetMap ways by tools/export.py.
+import line0 from './geo/path0.json' with {type:'json'}
+import line1 from './geo/path1.json' with {type:'json'}
+import line2 from './geo/path2.json' with {type:'json'}
+import line3 from './geo/path3.json' with {type:'json'}
+import line4 from './geo/path4.json' with {type:'json'}
+import line5 from './geo/path5.json' with {type:'json'}
 export const tracks=[
- {name:'Stureplansrundan',desc:'Svampen · Humlegården',points:[[0,0],[0,-72],[32,-142],[89,-136],[110,-72],[143,-28],[144,26],[80,63],[27,91],[-35,101],[-51,78],[-20,38]]},
- {name:'Gamla stan',desc:'Skeppsbron · Snabba kurvor',points:[[0,0],[0,-65],[16,-131],[51,-156],[102,-151],[148,-104],[156,-59],[126,-26],[123,19],[152,56],[139,95],[60,101],[12,76]]},
- {name:'Södermalm',desc:'Slussen · Medborgarplatsen',points:[[0,0],[0,-95],[-28,-153],[3,-210],[53,-194],[81,-118],[170,-100],[225,-79],[228,-14],[138,8],[91,14],[85,79],[31,93],[0,48]]},
- {name:'Strandvägen',desc:'Nybroplan · Djurgårdsbron',points:[[0,0],[0,-101],[0,-206],[18,-282],[55,-304],[98,-292],[137,-250],[142,-173],[93,-139],[94,-61],[148,19],[109,87],[26,77],[0,48]]},
- {name:'Vasastan',desc:'Odenplan · Stadsbiblioteket',points:[[0,0],[0,-90],[-5,-165],[26,-198],[98,-197],[166,-177],[164,-120],[121,-76],[106,-17],[142,40],[105,86],[23,68]]},
- {name:'Brovarvet',desc:'Centralbron · Västerbron',points:[[0,0],[0,-85],[1,-141],[32,-181],[137,-188],[242,-206],[306,-199],[334,-163],[338,-52],[335,16],[296,50],[216,49],[122,32],[44,44],[11,35]]}
+ {name:'Stureplansrundan',desc:'Svampen · Humlegårdsgatan',data:line0},
+ {name:'Gamla stan',desc:'Skeppsbron · Stortorget',data:line1},
+ {name:'Södermalm',desc:'Slussen · Medborgarplatsen',data:line2},
+ {name:'Strandvägen',desc:'Nybroplan · Djurgårdsbron',data:line3},
+ {name:'Vasastan',desc:'Odenplan · Stadsbiblioteket',data:line4},
+ {name:'Brovarvet',desc:'Centralbron · Västerbron',data:line5}
 ]
+// Bridge levels and the stacked crossing by Tegelbacken are approximated.
+function elevation(k,s,len){
+ if(k!==5)return 0
+ if(s<890)return 8*clamp((890-s)/125,0,1)
+ if(s>=1185&&s<=1235)return .042*Math.sin(Math.PI*(s-1185)/50)**2
+ if(s>len-192)return 8*clamp((s-len+192)/122,0,1)
+ if(s>=3335&&s<=4279)return 24*Math.sin(Math.PI*(s-3335)/944)**2
+ return 0
+}
 function path(track,index){
- const points=track.points,n=points.length,verts=[]
- let length=0,prev
- for(let k=0;k<=n*80;k++){
-  const i=Math.floor(k/80),t=k/80-i
-  const [x,z]=[0,1].map(axis=>{
-   const [a,b,c,d]=[-1,0,1,2].map(j=>points[mod(i+j,n)][axis])
-   return b+.5*t*((c-a)+t*((2*a-5*b+4*c-d)+t*(3*b-a-3*c+d)))
-  })
-  if(prev)length+=Math.hypot(x-prev.x,z-prev.z)
-  verts.push(prev={x,z,length})
+ const {line,length:len}=track.data,verts=[]
+ let length=0
+ for(let i=0;i<line.length;i+=2){
+  const x=line[i]/5,z=line[i+1]/5
+  if(i)length+=Math.hypot(x-line[i-2]/5,z-line[i-1]/5)
+  verts.push({x,z,length})
  }
- const len=Math.round(length)
  let j=0
  const samples=Array.from({length:len},(_,s)=>{
   const d=s*length/len
   while(verts[j+1].length<d)j++
-  const a=verts[j],b=verts[j+1],f=(d-a.length)/(b.length-a.length),angle=2*Math.PI*s/len
-  // The upper deck of Västerbron rises over Riddarfjärden.
-  const x=a.x+(b.x-a.x)*f,z=a.z+(b.z-a.z)*f
-  const y=index===5?4+((x>310&&z> -181&&z<25)?13*Math.sin(Math.PI*(z+181)/206)**2:0):index===2?9*Math.sin(angle*2-.5)+3*Math.sin(angle*3):index===3?1.6*Math.sin(angle*3):1.1*Math.sin(angle*2)
-  return {x,z,y}
+  const a=verts[j],b=verts[j+1],f=(d-a.length)/(b.length-a.length)
+  return {x:a.x+(b.x-a.x)*f,z:a.z+(b.z-a.z)*f,y:elevation(index,s,len)}
  })
  samples.forEach((v,i)=>{
   const a=samples[mod(i-2,len)],b=samples[(i+2)%len]
@@ -43,7 +50,7 @@ function path(track,index){
   v.slope=Math.atan2(b.y-a.y,4)
  })
  samples.forEach((v,i)=>v.turn=angleDiff(samples[(i+5)%len].h,samples[mod(i-5,len)].h)/10)
- return {...track,len,samples}
+ return {...track,len,samples,k:index,laps:index===5?1:len>2000?2:3}
 }
 export const angleDiff=(a,b)=>mod(a-b+Math.PI,2*Math.PI)-Math.PI
 export const roads=tracks.map(path)
@@ -58,7 +65,8 @@ export const ranking=ps=>[...ps].sort((a,b)=>{
  if(a.time||b.time)return (a.time||Infinity)-(b.time||Infinity)
  return Number(!!a.left)-Number(!!b.left)||b.s-a.s
 })
-export const deadline=r=>Math.min(360,...r.players.filter(p=>p.time).map(p=>p.time+45))
+const roadLimit=k=>Math.max(360,roads[k].len*roads[k].laps/15)
+export const deadline=r=>Math.min(roadLimit(r.track),...r.players.filter(p=>p.time).map(p=>p.time+(r.track===5?75:45)))
 function finish(p,line,time){
  p.time=time;p.s=line;p.v=p.dx=p.boost=p.charge=0;p.drift=false
 }
@@ -84,7 +92,7 @@ export function approaching(road,s,v){
  return {speed,dir,dist}
 }
 export function step(r,dt){
- const road=roads[r.track],ps=r.players,line=road.len*laps
+ const road=roads[r.track],ps=r.players,line=road.len*road.laps
  r.t+=dt
  for(const p of ps){
   if(p.time||p.left)continue
@@ -93,7 +101,7 @@ export function step(r,dt){
   if(p.crash>0){
    p.crash=Math.max(0,p.crash-dt)
    if(!p.crash){
-    p.x=Math.sign(p.x)*2.65;p.steer=0;p.off=0;p.v=0;p.hit=0
+    p.x=Math.sign(p.x)*Math.min(2.65,streetAt(road,p.s).width*.45);p.steer=0;p.off=0;p.v=0;p.hit=0
    }
    continue
   }
@@ -102,8 +110,8 @@ export function step(r,dt){
   while(p.queued?.length&&p.queued[0][0]<=r.t)p.input=p.queued.shift()[1]
   let gas=p.input&1,brake=p.input&2,steer=((p.input&8)?1:0)-((p.input&4)?1:0)
   if(p.bot){
-   const target=1.95*Math.sin(p.s/27+p.i*3)+turn*40
-   const limit=Math.min(29+p.i*2.6+Math.sin(r.t+p.i),approaching(road,p.s,p.v).speed*.88)
+   const target=clamp(1.95*Math.sin(p.s/27+p.i*3)+turn*40,-surface.width*.52,surface.width*.52)
+   const limit=Math.min(34+p.i*3.1+Math.sin(r.t+p.i),approaching(road,p.s,p.v).speed*.88)
    steer=clamp((target-p.x)*.36-p.dx*.06+turn*p.v*p.v*.014,-1,1)
    gas=p.v<limit; brake=p.v>limit+4
   }
@@ -112,6 +120,13 @@ export function step(r,dt){
   p.off=sidewalk?(p.off||0)+dt:0
   p.steer+=(steer-p.steer)*Math.min(1,dt*10)
   // A sustained turn under power starts a drift. Taps still allow lane changes.
+  const alley=road.k===1&&p.s>=0&&mod(p.s,road.len)>755&&mod(p.s,road.len)<1130
+  if(alley){
+   // Narrow, pedestrian-only passages reduce speed and pull racers into single file.
+   p.x*=Math.exp(-dt*7);p.dx*=Math.exp(-dt*8)
+   p.v=Math.min(p.v,19)
+   steer*=.28
+  }
   const powered=!!gas&&!brake&&!sidewalk
   const intoBend=steer*turn>.008&&steer*p.steer>.72&&p.v>16
   const holding=p.drift&&steer*p.steer>0&&p.v>9
@@ -148,6 +163,10 @@ export function step(r,dt){
  for(const a of ps)for(const b of ps){
   if(a.i>=b.i||a.left||b.left||a.time||b.time||a.crash||b.crash)continue
   const ds=mod(b.s-a.s+road.len/2,road.len)-road.len/2,dx=b.x-a.x
+  if(road.k===1&&streetAt(road,a.s).width<2.8&&Math.abs(ds)<3){
+   const [back,front]=ds>0?[a,b]:[b,a]
+   back.v=Math.min(back.v,front.v);back.s-=3-Math.abs(ds);continue
+  }
   if(Math.abs(ds)>=2.9||Math.abs(dx)>=2.18)continue
   if(Math.abs(ds)>1.9&&Math.abs(dx)<1.5){
    const [back,front]=ds>0?[a,b]:[b,a]

@@ -1,0 +1,159 @@
+import * as T from 'three'
+import {cityData,points} from './cartography.js'
+import {facades} from './architecture.js'
+
+// Partition the extrusions, including courtyards, into batches that can be
+// culled independently. Coordinates are shared with the atlas and collision data.
+function surface(parent,material,cast=false){
+ const positions=[],colors=[],uv=[]
+ const color=new T.Color()
+ function vertex(x,y,z,c,u=0,v=0){
+  positions.push(x,y,z)
+  if(material.vertexColors){color.set(c);colors.push(color.r,color.g,color.b)}
+  if(material.map)uv.push(u,v)
+ }
+ function quad(a,b,c,d,paint){
+  for(const p of [a,b,c,a,c,d])vertex(...p,paint)
+ }
+ function top(rings,y,c,texture=false){
+  const paths=rings.map(r=>points(r).map(([x,z])=>new T.Vector2(x,z)))
+  const triangles=T.ShapeUtils.triangulateShape(paths[0],paths.slice(1)),coords=paths.flat()
+  for(const tri of triangles)for(let i=2;i>=0;i--){
+   const {x,y:z}=coords[tri[i]]
+   vertex(x,y,z,c,texture?x/8:0,texture?z/8:0)
+  }
+ }
+ function finish(){
+  if(!positions.length)return
+  const g=new T.BufferGeometry()
+  for(const [key,data,size] of [['position',positions,3],['color',colors,3],['uv',uv,2]]){
+   if(data.length)g.setAttribute(key,new T.Float32BufferAttribute(data,size))
+  }
+  g.computeVertexNormals()
+  const mesh=new T.Mesh(g,material)
+  mesh.receiveShadow=true;mesh.castShadow=cast;parent.add(mesh)
+ }
+ return {vertex,quad,top,finish}
+}
+export function foundations(root,k,texture){
+ const data=cityData[k],material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
+ const ground=surface(root,material)
+ ground.quad([-5000,-.34,-4000],[-5000,-.34,4000],[5000,-.34,4000],[5000,-.34,-4000],0xb4a995)
+ for(const rings of data.parks)ground.top(rings,-.27,0x71a348)
+ for(const [width,bridge,row] of data.streets){
+  const path=points(row)
+  for(let i=1;i<path.length;i++){
+   const [x,z]=path[i-1],[a,b]=path[i],dx=a-x,dz=b-z
+   const d=Math.hypot(dx,dz)
+   if(d<.1)continue
+   const w=Math.min(8,width/20),nx=-dz*w/d,nz=dx*w/d
+   const y=bridge?-.065:-.135
+   ground.quad([x+nx,y,z+nz],[a+nx,y,b+nz],[a-nx,y,b-nz],[x-nx,y,z-nz],0x68676b)
+  }
+ }
+ ground.finish()
+ if(!data.water.length)return
+ let seed=341
+ const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
+ const map=texture(256,256,c=>{
+  c.fillStyle='#378caa';c.fillRect(0,0,256,256)
+  for(let i=0;i<800;i++){
+   c.fillStyle=rand()<.5?'#064d7626':'#b8e3f331'
+   c.fillRect(rand()*256,rand()*256,1+rand()*19,1+rand())
+  }
+ })
+ map.wrapS=map.wrapT=T.RepeatWrapping
+ // Combine two scales of wind ripples with a bright horizon reflection.
+ const lake=new T.MeshLambertMaterial({map,side:T.DoubleSide})
+ lake.onBeforeCompile=shader=>{
+  shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+   #include <map_fragment>
+   vec2 waterUV=vMapUv;
+   float farSky=pow(1.-abs(normalize(vViewPosition).y),5.);
+   float ripples=sin(waterUV.y*45.+sin(waterUV.x*8.))*.5+
+                 sin(waterUV.y*97.+waterUV.x*12.+sin(waterUV.x*17.))*.5;
+   float sparkle=smoothstep(.72,1.,ripples)*(1.-smoothstep(20.,95.,length(vViewPosition)));
+   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.31,.67,.91),.54*farSky)+(.018*ripples+sparkle*.36)*(1.-smoothstep(25.,83.,length(vViewPosition)));
+  `)
+ }
+ const water=surface(root,lake)
+ for(const rings of data.water)water.top(rings,-.19,0xffffff,true)
+ water.finish()
+ return map
+}
+const masonry=new Map([[29368,0x99422d],[23841420,0xad5237],[8049504,0xc17a42],[34394,0xdea870],
+ [31990167,0xcd6b31],[25037620,0xe9b341],[35275663,0xffefd7],[406181935,0xb03026],[406181936,0xe29d3f]])
+const portals=new Set([27738968,37265280,176206633,1350678181])
+export function buildings(parent,k,palette,texture,detail){
+ const tiles=facades(parent,k,palette,texture)
+ const wall=new T.MeshLambertMaterial({map:tiles})
+ const trim=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
+ const batches=new Map()
+ for(const [id,decimeters,...rings] of cityData[k].buildings){
+  // The iron lift and the church front have their own geometry at these coordinates.
+  if(k===2&&id===103570725||k===4&&id===35275663)continue
+  const key=Math.floor(rings[0][0]/750)+100*Math.floor(rings[0][1]/750)
+  if(!batches.has(key))batches.set(key,[surface(parent,wall,true),surface(parent,trim,true)])
+  const [stone,roof]=batches.get(key)
+  const base=k===5&&portals.has(id)?7:-.36
+  const height=Math.max(base+3,id===152108308?4:decimeters/10)
+  const h=height-Math.min(2.4,(height-base)*.13)
+  const cap=[0x414553,0x346861,0x444146,0x48525c,0x6a483d][id%5]
+  const solid=masonry.get(id)
+  const variant=id===1347941204?0:id===1347941213?3:id%12
+  const sx=variant%4,sy=Math.floor(variant/4)
+  roof.top(rings,height,cap)
+  for(const row of rings){
+   const outline=points(row)
+   for(let j=0;j<outline.length;j++){
+    const [x,z]=outline[j],[a,b]=outline[(j+1)%outline.length]
+    const dx=a-x,dz=b-z,len=Math.hypot(dx,dz)
+    if(len<.02)continue
+    const nx=dz/len,nz=-dx/len
+    const band=(low,high,c,off=0)=>roof.quad([x+nx*off,low,z+nz*off],[x+nx*off,high,z+nz*off],[a+nx*off,high,b+nz*off],[a+nx*off,low,b+nz*off],c)
+    band(h,height,cap);band(h-.3,h+.08,0xffe9c3,.04)
+    const n=Math.max(1,Math.round(len/Math.max(9,Math.min(18,h*.73))))
+    if(base<0)detail(id,x,z,dx,dz,len,h,height,n,solid)
+    if(solid||len<1.6||height<6){
+     band(base,h,solid||palette[id%palette.length])
+     if(height<6&&len>3){
+      const kiosk=(u,y)=>[x+dx*u+nx*.08,y,z+dz*u+nz*.08]
+      for(let f=0;f<4;f++){
+       const u=(f+.14)/4
+       roof.quad(kiosk(u,.65),kiosk(u,h-.54),kiosk(u+.19,h-.54),kiosk(u+.19,.65),0x254557)
+      }
+      band(h-.52,h-.36,0x20503d,.15)
+     }
+     if(solid&&len>2.65){
+      const windows=Math.floor(len/3.3),floors=Math.max(1,Math.round((h-base)/4))
+      for(let f=0;f<floors;f++)for(let m=0;m<windows;m++){
+       const center=(m+.5)/windows,y=base+(f+.55)*(h-base)/floors
+       const edge=(u,v,d=.07)=>[x+dx*center-nz*u+nx*d,y+v,z+dz*center+nx*u+nz*d]
+       roof.quad(edge(-.75,-1.13),edge(-.75,1.13),edge(.75,1.13),edge(.75,-1.13),0x29354a)
+       roof.quad(edge(-.92,-1.26),edge(-.92,-1.12),edge(.92,-1.12),edge(.92,-1.26),0xffe6c6)
+       if(k===1||id===29368){
+        roof.quad(edge(-.04,-1.12,.1),edge(-.04,1.13,.1),edge(.04,1.13,.1),edge(.04,-1.12,.1),0xeacaaa)
+        roof.quad(edge(-.75,.3,.11),edge(-.75,.4,.11),edge(.75,.4,.11),edge(.75,.3,.11),0xeacaaa)
+       }
+      }
+     }
+    }else{
+     for(let m=0;m<n;m++){
+      const put=(u,v)=>stone.vertex(x+dx*(m+u)/n,base+(h-base)*v,z+dz*(m+u)/n,0,(sx+.996-u*.992)/4,1-(sy+.996-v*.992)/3)
+      put(0,0);put(0,1);put(1,1);put(0,0);put(1,1);put(1,0)
+     }
+    }
+    if(len>9&&h>10){
+     const count=Math.floor(len/5.6)
+     for(let m=0;m<count;m++){
+      const u=(m+.5)/count,cx=x+u*dx,cz=z+u*dz
+      const edge=(d,y)=>[cx-nz*d+nx*(Math.abs(d)>.6?.05:.1),y,cz+nx*d+nz*(Math.abs(d)>.6?.05:.1)]
+      roof.quad(edge(-.75,h+.35),edge(-.75,height-.17),edge(.75,height-.17),edge(.75,h+.35),0xa59780)
+      roof.quad(edge(-.55,h+.43),edge(-.55,height-.37),edge(.55,height-.37),edge(.55,h+.43),0x202c3e)
+     }
+    }
+   }
+  }
+ }
+ for(const pair of batches.values())for(const batch of pair)batch.finish()
+}

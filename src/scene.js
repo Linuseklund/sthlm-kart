@@ -1,10 +1,13 @@
 import * as T from 'three'
 import {daylight,vehicleShade,sky} from './light.js'
-import {facades,streetscape,water} from './architecture.js'
+import {frontage} from './details.js'
+import {cityData} from './cartography.js'
+import {buildings,foundations} from './city.js'
+import {streetscape} from './architecture.js'
 import {policeCar,vehicle} from './motors.js'
 import {streetAt} from './streets.js'
-import {stureplan,harbour,cityView,showOpening} from './places.js'
-import {stockholm,reserved} from './stockholm.js'
+import {cityView,showOpening} from './places.js'
+import {stockholm,districts} from './stockholm.js'
 import {point,roads,angleDiff,colors} from './physics.js'
 let renderer,previous
 const PI=Math.PI,TAU=2*PI
@@ -15,13 +18,13 @@ const matte=new T.MeshLambertMaterial({flatShading:true})
 const gloss=new T.MeshPhongMaterial({shininess:27,specular:0x44424a,flatShading:true})
 function batch(parent,cast=true,split=false){
  const groups={},temp=new T.Object3D(),frame=new T.Matrix4(),euler=new T.Euler(),quat=new T.Quaternion()
- function origin(x=0,y=0,z=0,ry=0,rx=0){
- frame.compose(v(x,y,z),quat.setFromEuler(euler.set(rx,ry,0,'YXZ')),v(1,1,1))
+ function origin(x=0,y=0,z=0,ry=0,rx=0,scale=1){
+ frame.compose(v(x,y,z),quat.setFromEuler(euler.set(rx,ry,0,'YXZ')),v(scale,scale,scale))
  }
  function shape(key,c,x,y,z,w,h,d,ry=0,rx=0,rz=0){
  temp.position.set(x,y,z);temp.scale.set(w,h,d);temp.rotation.set(rx,ry,rz,'YXZ');temp.updateMatrix()
  const m=temp.matrix.clone().premultiply(frame)
- const tile=split&&key==='box'&&Math.max(w,h,d)<60?':'+Math.floor(m.elements[12]/50)+':'+Math.floor(m.elements[14]/50):''
+ const tile=split?':'+Math.floor(m.elements[12]/156)+':'+Math.floor(m.elements[14]/156):''
  ;(groups[key+tile]??=[]).push([m,new T.Color(c)])
  }
  function add(){
@@ -82,6 +85,17 @@ function kart(parent,i){
  }
  box(color,0,1.31,1.04,2.3,.15,.46,0,.12)
  box(yellow,0,1.31,1.282,2.27,.048,.03)
+ for(const side of [-1,1]){
+  box(color,side*1.14,1.33,1.05,.067,.34,.54,0,.12)
+  box(white,side*1.144,1.34,1.33,.069,.083,.05)
+  for(const z of [-.97,.94])for(let n=0;n<12;n++){
+   const a=n*PI/6
+   box(0x292a33,side*1.03,.47+.466*Math.sin(a),z+.466*Math.cos(a),.48,.044,.047,0,-a)
+  }
+  for(const a of [-1,1])box(0xffdf8a,side*.51+a*.135,.85,1.43,.04,.11,.025)
+  for(let n=0;n<3;n++)box(0x151623,side*.37,.59+n*.053,1.397,.24,.028,.034)
+ }
+ for(let j=0;j<7;j++)box(j%2?white:blue,(j-3)*.075,1.394,1.068,.077,.022,.38,0,.12)
  box(white,0,.83,1.41,.4,.26,.04)
  box(blue,0,.83,1.44,.38,.236,.02)
  box(yellow,-.04,.83,1.46,.06,.24,.02);box(yellow,0,.83,1.46,.38,.058,.02)
@@ -164,83 +178,42 @@ function city(parent,r,k){
  ball(g,-1.7,7.5,1,3.9,3.6,4);ball(0x95b843,1,9.85,1,3.8,3.8,3.8)
  ball(0x74a043,1.77,8.35,-1,3.65,4.24,3.83)
  ball(0x54863b,-.8,7.86,-1.86,3.99,3.91,3.88)
+ for(let j=0;j<8;j++){
+  const a=j*2.4+rand()*.45,y=6.9+rand()*3.42
+  const radius=2.8-Math.abs(y-8.6)*.4
+  const size=1.38+rand()*.96
+  ball(y<8?0x416831:pick([0x83a037,0x749534,0x9fb943]),Math.cos(a)*radius,y,Math.sin(a)*radius,size,size*.94,size)
+ }
  }
  function flag(x,y,z){
  cyl(cream,x,y+3,z,.105,6.3,.105)
  box(blue,x+1.3,y+5.25,z,2.6,1.64,.09)
  box(yellow,x+.94,y+5.25,z,.33,1.65,.109);box(yellow,x+1.3,y+5.25,z,2.61,.33,.11)
  }
- const fronts=facades(parent,k,palette,texture)
- function house(w,h,spire=false,idx=0){
-  const wall=palette[idx%palette.length],top=pick([0x534440,copper,0x414653,0x2d3946]),d=10
-  box(wall,0,h/2-2,0,w,h+4,d)
-  fronts.add(localFrame,w,h,5.04,idx)
-  for(const side of [-1,1])fronts.add({...localFrame,yaw:localFrame.yaw+side*PI/2},d,h,w/2+.03,idx)
-  box(cream,0,h,0,w+.34,.4,d+.45)
-  roof(top,0,h+1.58,0,w*1.35,3.05,d*1.37)
-  box(top,0,h+3.1,0,w*.88,.23,d*.89)
-  box(0x99583e,w*.25,h+3.44,-1,1.08,2.1,1.3)
-  for(const x of [-w*.28,0,w*.28]){
-   box(top,x,h+.84,4.23,1.86,1.97,1.84)
-   box(cream,x,h+.8,5.16,1.33,1.53,.1)
-   box(iron,x,h+.8,5.22,1.04,1.24,.1)
-   box(cream,x,h+.8,5.31,.07,1.23,.09)
-  }
-  for(const x of [-w*.48,w*.48])cyl(top,x,h/2,5.18,.16,h,.16)
-  if(idx>=4&&idx%3!==0){
-   const c=pick([0x9b2516,0x143952,0x315339])
-   for(const s of [-1,1])for(let i=0;i<8;i++){
-    const x=(s*.28+(i-3.5)*.045)*w
-    box(i%2&&idx%2?white:c,x,h*.14,5.85,w*.045,.1,1.77,0,.26)
-    box(i%2&&idx%2?white:c,x,h*.14-.35,6.69,w*.045,.29,.12)
-   }
-  }
-  if(idx>3&&idx%2===0)for(const y of [h*.32,h*.56]){
-   box(cream,0,y,5.53,3.6,.19,1.11)
-   box(iron,0,y+1,6.09,3.6,.09,.11)
-   for(let j=0;j<=9;j++)box(iron,-1.76+j*.39,y+.5,6.09,.053,1,.08)
-  }
-  if(spire){
-   cyl(wall,0,h+3,2,6.35,6,6.35);cone(copper,0,h+10,2,7,9,7)
-   ball(yellow,0,h+14.6,2,.7,.7,.7)
-  }
+ const kit={box,ball,cyl,cone,cap,roof,place,sign:localSign,flag,tree,round,
+  origin(x,y,z,yaw=0,scale=1){localFrame={x,y,z,yaw};origin(x,y,z,yaw,0,scale)}}
+ buildings(parent,k,palette,texture,frontage(r,kit))
+ const horizon=batch(parent,false)
+ for(const [x,z,w,d,h,angle] of cityData[k].distant){
+  horizon.origin(x,0,z,angle/100)
+  horizon.box(palette[Math.abs(x)%palette.length],0,h/2-.4,0,w,h,d)
+  horizon.box(0x454451,0,h,0,w,2,d)
  }
- // Canal, quayside terraces, distant rooftops and skyline.
- const cx=k===5?166:80,cz=k===5?-76:k===3?-115:-70,radius=k===5?287:k===3?258:255
- const blocks=Math.round(TAU*radius/19)
- for(let j=0;j<blocks;j++){
-  const a=TAU*j/blocks,x=cx+Math.sin(a)*radius,z=cz+Math.cos(a)*radius
-  const idx=Math.floor(rand()*12),h=19+rand()*15
-  origin(x,-4,z,a+PI)
-  box(0x958779,0,-6,0,21,15,23)
-  box(palette[idx%palette.length],0,h/2-5,0,19.5,h+10,15)
-  fronts.add({x,y:-4,z,yaw:a+PI},19.5,h,7.53,idx)
-  roof(j%3?iron:copper,0,h+1.5,0,26,3.8,20)
-  if(j%7===0)cone(copper,0,h+6,0,10,19,10)
+ horizon.add()
+ stockholm(k,kit)
+ for(const [x,z] of cityData[k].trees){origin(x,-.3,z);tree()}
+ for(const [s,name] of districts[k]){
+  const a=r.street[s]
+  if(a.tunnel||a.narrow||a.bridge&&s!==0)continue
+  const side=a.right.x>a.left.x?1:-1
+  const offset=side*(a.width+1.6)
+  place(s,offset,-side*.41)
+  cyl(iron,0,2,0,.14,4,.14)
+  localSign(name,Math.max(3.8,name.length*.38),.86,0,3.64,.15,'#1c4784')
  }
- // A continuous second row closes the sightline at cross-streets and bends.
- for(const side of [-1,1])for(let s=0;s<r.len;s+=18){
-  const st=r.street[s]
-  if(k===2&&side<0&&s<171)continue
-  if(st.bridge||side===st.quay||reserved(k,s,side)||k===5&&side>0)continue
-  const a=point(r,s,side*35)
-  if(r.samples.some((p,i)=>i%4===0&&Math.hypot(p.x-a.x,p.z-a.z)<26))continue
-  const h=14+rand()*11,idx=Math.floor(rand()*12)
-  place(s,side*35,-side*PI/2)
-  box(palette[idx%palette.length],0,h/2-10,0,21,h+20,11)
-  fronts.add(localFrame,21,h,5.55,idx)
-  fronts.add({...localFrame,yaw:localFrame.yaw+PI},21,h,5.55,idx)
-  for(const d of [-1,1])fronts.add({...localFrame,yaw:localFrame.yaw+d*PI/2},11,h,10.55,idx)
-  roof(iron,0,h+1.3,0,29,3.1,15)
- }
- for(const {type,s,x,d} of r.blocks){
+ for(const {type,s,x} of r.blocks){
   const side=Math.sign(x)
-  if(type==='house'){
-   place(s,x,-side*PI/2)
-   const n=Math.floor(rand()*12)
-   const tower=rand()<(k===3?.24:.08)
-   house(d,n<4?16.8:15+n%3*2.7,tower,n)
-  }else if(type==='tree'){
+  if(type==='tree'){
    place(s,x);tree()
   }else if(type==='parked'){
    place(s,x,side<0?PI:0,true)
@@ -251,6 +224,15 @@ function city(parent,r,k){
    ball(0xffefb5,0,5.76,0,.7,1,.7);cone(iron,0,6.26,0,.96,.46,.96)
    if(s%70===0&&side<0&&!r.street[s].quay)flag(0,.71,0)
   }
+ }
+ // Cast-iron manhole covers and inset street drains.
+ for(let s=24;s<r.len-8;s+=93){
+  const a=r.street[s]
+  if(a.width<4||a.bridge||a.tunnel||a.narrow||Math.abs(r.samples[s].turn)>.04)continue
+  place(s,s%2?1.14:-1.14,0,true)
+  cyl(0x252731,0,.014,0,.86,.025,.86)
+  cyl(0x68676a,0,.031,0,.74,.018,.74)
+  for(let j=-2;j<=2;j++)box(0x2d303a,0,.044,j*.105,.54-Math.abs(j)*.06,.01,.04)
  }
  // Ground the street furniture with a single batched contact layer.
  const contacts=r.blocks.filter(b=>b.type==='tree'||b.type==='parked'||b.type==='lamp')
@@ -270,80 +252,18 @@ function city(parent,r,k){
   stamp.updateMatrix();layer.setMatrixAt(i,stamp.matrix)
  })
  parent.add(layer)
- // The stone retaining walls are below the edge, never a driving barrier.
- for(let s=0;s<r.len;s+=3){
-  const st=r.street[s]
-  if(st.bridge)continue
-  if(st.quay){
-   place(s,st.quay*13.4,0,true)
-   box(0x948775,0,-5.1,0,2.1,10,4.7)
-  }
-  if(k===5){
-   place(s,-25)
-   box(0x9b8b7e,0,-6,0,29,11.3,6.5)
-  }
- }
- // Swedish speed signs with a yellow field and red ring.
- const limit=k===1?30:k===5?70:40
- const face=texture(128,128,c=>{
-  for(const [color,radius] of [['#c82217',63],['#ffcc11',53]]){
-   c.fillStyle=color;c.beginPath();c.arc(64,64,radius,0,TAU);c.fill()
-  }
-  c.fillStyle='#15202b';c.font='bold 73px sans-serif';c.textAlign='center'
-  c.fillText(String(limit),64,90,90)
- })
- const plate=new T.MeshBasicMaterial({map:face})
- for(let s=25;s<r.len;s+=197){
-  if(r.street[s].junction)continue
-  const p=place(s,r.street[s].width+1.25)
-  cyl(iron,0,1.57,0,.1,3.14,.1)
-  cyl(iron,0,3.29,-.06,1.55,.09,1.55,-.25,PI/2)
-  const m=new T.Mesh(new T.CircleGeometry(.77,24),plate)
-  m.position.set(p.x,p.y+3.29,p.z);m.rotation.y=-p.h-.25
-  parent.add(m)
- }
- if(!k)for(let i=-42;i<32;i+=16){
-  place(i,-24,PI/2);house(17,22,i===-10,(i+42)/16%4)
- }
- if(k===1||k===3)for(let i=-50;i<(k===1?202:277);i+=55){
-  if(k===3&&(i>=110&&i<=172||i===5||i===-50))continue
-  place(i,-32);box(white,0,-2.62,0,5,2,13);box(0x296aaa,0,-2.88,0,5.1,.69,13.2)
-  cyl(white,0,4,0,.17,12,.17);cone(white,0,3.9,0,4.4,10,2.5)
- }
- function front(w,h,d,index,angle=0){
-  fronts.add({...localFrame,yaw:localFrame.yaw+angle},w,h,d,index)
- }
- // Actual side streets, with kerb breaks, zebra crossings and Stockholm street furniture.
- for(const j of r.junctions){
-  const a=r.street[j]
-  if(a.bridge)continue
-  place(j)
-  for(const side of [-1,1]){
-   const sea=side===a.quay
-   if(!sea){
-    box(0x595b63,side*27,-.63,0,25,1.1,11)
-    for(const z of [-6.65,6.65])box(0xb7af9f,side*27,-.5,z,25,1.1,2.4)
-    for(let i=0;i<3;i++)box(cream,side*(20+i*7),-.06,0,3,.04,.16)
-   }
-  }
-  for(const side of [-1,1]){
-   place(j-10,(a.width+1.2)*side)
-   cyl(iron,0,2.4,0,.14,4.8,.14)
-   if(side===-1){
-    box(0x174d9d,0,3.94,0,1.7,1.7,.1)
-    for(let m=0;m<14;m++)box(white,0,3.31+m*.096,.074,1.52-m*.108,.098,.03)
-    ball(iron,0,4.11,.115,.22,.21,.08)
-    box(iron,0,3.83,.123,.14,.45,.04,0,0,-.17)
-    for(const d of [-1,1])box(iron,.14*d,3.52,.13,.09,.48,.05,0,0,.62*d)
-   }else{
-    box(0x141d2a,0,4.26,0,.89,2.26,.46)
-    for(let n=0;n<3;n++)cyl([0x622128,0x694826,0x22f896][n],0,4.94-.68*n,.29,.56,.15,.56,0,PI/2)
-   }
-  }
+ // The chevrons mark the exit from the tighter mapped turns.
+ for(let s=20;s<r.len-20;s+=5){
+  const a=r.street[s],turn=r.samples[s].turn
+  if(a.narrow||a.tunnel||Math.abs(turn)<.049)continue
+  place(s,-Math.sign(turn)*(a.width+.98))
+  cyl(iron,0,1.71,0,.15,3.42,.15)
+  localSign(turn>0?'❯ ❯':'❮ ❮',3.3,1.5,0,3.1,0,'#1551a1')
+  s+=19
  }
  // Stockholm-style streetlights suspended from cross wires.
  for(let i=0;i<r.len;i+=44){
-  if(r.street[i].bridge||i===0)continue
+  if(r.street[i].bridge||r.street[i].narrow||r.street[i].tunnel||i===0||k===0&&Math.abs(i-173)<44)continue
   place(i)
   for(const s of [-1,1]){
    box(iron,s*7.7,8.32,0,15.46,.04,.04,0,0,.049*s)
@@ -352,22 +272,11 @@ function city(parent,r,k){
   cone(iron,0,7.88,0,1.24,.31,1.24)
   cyl(0xfff1b6,0,7.71,0,1.05,.14,1.05)
  }
- // Traditional steeples above the old town and the terraces of Södermalm.
- if(k===1||k===2){
- origin(69,0,k===1?31:-67)
- box(0xba674c,0,13,0,21,30,31);roof(iron,0,32,0,30,9,43)
- box(0xac5737,0,21,10,11,43,11);cone(copper,0,55,10,15,30,15);ball(yellow,0,70,10,1,1,1)
- }
- const kit={box,ball,cyl,cone,cap,roof,origin,place,sign:localSign,flag,tree,round,front}
- if(k===0)stureplan(kit)
- if(k===3)harbour(kit)
- stockholm(k,kit)
- fronts.finish()
  // Paired flagstaffs mark the finish but leave the skyline open.
  place(0)
  for(const side of [-1,1]){
-  cyl(iron,side*8.6,side<0?3.35:.57,0,.18,side<0?6.7:1.14,.18)
-  if(side<0)flag(side*8.6,1.82,0)
+  cyl(iron,side*7.7,side<0?3.35:.57,0,.18,side<0?6.7:1.14,.18)
+  if(side<0)flag(side*7.7,1.82,0)
  }
  add()
 }
@@ -380,9 +289,9 @@ export function scene(canvas,r,me){
  if(previous)previous()
  const root=new T.Scene(),road=roads[r.track]
  root.background=new T.Color(0x90dafa)
- const camera=new T.PerspectiveCamera(59,1,.15,470)
- const {sun,direction}=daylight(root,road,r.track)
- const dome=sky(root,direction),ripples=water(root,r.track,texture)
+ const camera=new T.PerspectiveCamera(59,1,.15,r.track===5?1000:570)
+ const {sun,direction,focus}=daylight(root,road,r.track)
+ const dome=sky(root,direction),ripples=foundations(root,r.track,texture)
  streetscape(root,road,r.track,texture);city(root,road,r.track)
  renderer.shadowMap.needsUpdate=true
  const cars=r.players.map(p=>kart(root,p.look))
@@ -411,32 +320,40 @@ export function scene(canvas,r,me){
  renderer.setSize(innerWidth,innerHeight,false)
  camera.aspect=aspect
  }
- if(ripples)ripples.offset.x=(now*.000009)%1
+ if(ripples)ripples.offset.set(now*.000026,now*.000009)
  const self=players[me]
+ const close=r.track===1?Math.max(0,Math.min(1,((self.s+road.len)%road.len-742)/32,(1150-(self.s+road.len)%road.len)/32)):0
  const follow=Math.max(-7.3,Math.min(7.3,self.x))
  const at=point(road,self.s,follow)
  const next=point(road,self.s+8)
  const heading=at.h+angleDiff(next.h,at.h)*.23
- const dist=(aspect<1?10:9.1)+self.v*.019
+ const dist=(aspect<1?10:9.1)+self.v*.019-4.1*close
  // Bound the chase camera to the roadway, even on a tight inside turn.
- const cam=point(road,self.s-dist,follow*.68)
+ const back=streetAt(road,self.s-dist)
+ const bound=back.width*.61
+ const cam=point(road,self.s-dist,Math.max(-bound,Math.min(bound,follow*.68)))
  const idealX=at.x-dist*Math.sin(heading),idealZ=at.z+dist*Math.cos(heading)
- const blend=Math.min(1,1.1/Math.max(.01,Math.hypot(idealX-cam.x,idealZ-cam.z)))
+ const blend=Math.min(1,Math.min(1.1,back.width*.26)/Math.max(.01,Math.hypot(idealX-cam.x,idealZ-cam.z)))
  const cx=cam.x+(idealX-cam.x)*blend,cz=cam.z+(idealZ-cam.z)*blend
  const span=Math.hypot(cx-at.x,cz-at.z)
- const y=Math.max(at.y+4.92-at.slope*4,cam.y+3.45)
+ const y=Math.max(at.y+4.92-at.slope*4-1.6*close,cam.y+3.45-1.2*close)
  camera.position.set(cx,y,cz)
  camera.fov=(aspect<1?77:65)+self.v*.11+(self.boost?5:0)+Math.max(0,8.6-span)*4
  const ahead=Math.min(4,span*.48)
- camera.lookAt(at.x+ahead*Math.sin(heading)-follow*.13*Math.cos(heading),at.y+3.1+at.slope*ahead,at.z-ahead*Math.cos(heading)-follow*.13*Math.sin(heading))
+ camera.lookAt(at.x+ahead*Math.sin(heading)-follow*.13*Math.cos(heading),at.y+3.1+at.slope*ahead-1.1*close,at.z-ahead*Math.cos(heading)-follow*.13*Math.sin(heading))
  camera.rotateZ(-.022*self.steer+Math.max(-.038,Math.min(.038,self.slide*.0016||0)))
  if(self.hit>.12)camera.position.y+=Math.sin(now*.095)*self.hit*.31
  const intro=showOpening(time)
  if(intro)cityView(camera,r.track,time)
+ if(focus(camera.position))renderer.shadowMap.needsUpdate=true
  camera.updateProjectionMatrix();camera.updateMatrixWorld();dome.position.copy(camera.position)
  for(const p of players){
  const {car,flames}=cars[p.i],q=point(road,p.s,p.x)
- const onPath=Math.abs(p.x)>streetAt(road,p.s).width
+ const carStreet=streetAt(road,p.s)
+ const carS=(p.s+road.len)%road.len
+ const shrink=r.track===1?Math.min(1,Math.max(0,Math.min((carS-740)/35,(1160-carS)/35))):0
+ car.scale.setScalar(1-.48*shrink)
+ const onPath=!carStreet.narrow&&Math.abs(p.x)>carStreet.width
  car.position.set(q.x,q.y+.057+(onPath?.12:0),q.z)
  if(p.crash&&p.damage==='water'){
   const t=1.32-p.crash,side=Math.sign(p.x)
@@ -512,10 +429,15 @@ export function scene(canvas,r,me){
  }
  }
  previous=()=>{
+ const disposed=new Set()
  root.traverse(o=>{
  if(o.isInstancedMesh){o.dispose();if(o===skidMarks||o.userData.ownGeometry)o.geometry.dispose()}
  else if(o.geometry)o.geometry.dispose()
- if(o.material&&o.material!==matte&&o.material!==gloss){if(o.material.map)o.material.map.dispose();o.material.dispose()}
+ if(o.material&&o.material!==matte&&o.material!==gloss&&!disposed.has(o.material)){
+  disposed.add(o.material)
+  if(o.material.map)o.material.map.dispose()
+  o.material.dispose()
+ }
  })
  sun.shadow.dispose()
  }
