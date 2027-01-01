@@ -119,7 +119,7 @@ import {district,districts} from './src/stockholm.js'
 test('A shunt over the line cannot backdate the result',()=>{
  const line=roads[0].laps*roads[0].len
  const front=driver('Ada',0,0),rear=driver('Svea',1,1)
- front.s=line-.1;rear.s=line-2.2;front.x=rear.x=0
+ front.s=line-.1;rear.s=line-1.7;front.x=rear.x=0
  const r={t:60,track:0,players:[front,rear]}
  advance(r,60+2*tick)
  assert.equal(front.s,line)
@@ -689,4 +689,69 @@ test('Early winner stays host while polling results, idle peer disconnects',()=>
  }
  assert.equal(players[2].left,true)
  assert.equal(players[0].last,132000)
+})
+
+import {Box3,Matrix4} from 'three'
+import {mountChassis} from './src/kart.js'
+import {kartSize} from './src/dimensions.js'
+import {pitchedRoof} from './src/roof.js'
+import {windowWall} from './src/windows.js'
+test('Adult kart, tyres and axles use metres and meet the road plane',()=>{
+ const car=new Group()
+ const {flames}=mountChassis(car,0xff403d,null)
+ car.remove(...flames)
+ const close=(actual,target)=>assert.ok(Math.abs(actual-target)<.0002,actual+' expected '+target)
+ const frame=new Box3().setFromObject(car)
+ close(frame.min.y,kartSize.clearance)
+ close(frame.min.z,-.95);close(frame.max.z,.95)
+ wheels(car)(0,0,0)
+ const tyres=car.children.find(o=>o.isInstancedMesh)
+ const bounds=new Box3().setFromObject(car)
+ close(bounds.max.x-bounds.min.x,1.4)
+ close(bounds.max.z-bounds.min.z,1.9)
+ for(let i=0;i<4;i++){
+  const m=new Matrix4()
+  tyres.getMatrixAt(i,m)
+  const wheel=new Box3().setFromBufferAttribute(tyres.geometry.attributes.position).applyMatrix4(m)
+  close(wheel.min.y,0)
+  close(wheel.max.y,i%2?.28:.254)
+  close(Math.abs(m.elements[14]),1.05/2)
+  close(Math.abs(m.elements[12]),i%2?.6:.52)
+ }
+})
+test('Kart contact respects measured body width',()=>{
+ const a=driver('Ada',0,0),b=driver('Bea',1,1)
+ a.x=0;b.x=1.41
+ const r={t:0,track:0,players:[a,b]}
+ advance(r,tick);assert.equal(a.hit,0)
+ b.x=1.39;advance(r,2*tick)
+ assert.ok(a.hit>0&&b.x-a.x>=kartSize.width)
+})
+test('Roof slopes follow map walls and preserve the opening of a courtyard',()=>{
+ for(const yard of [false,true]){
+  const rings=[[0,0,100,0,100,100,0,100]]
+  if(yard)rings.push([30,30,30,70,70,70,70,30])
+  const vertices=[],features=[]
+  pitchedRoof(rings,15,18,0,{vertex:(...v)=>vertices.push(v),quad:(...v)=>features.push(v)})
+  let area=0
+  for(let i=0;i<vertices.length;i+=3){
+   const [a,b,c]=vertices.slice(i,i+3)
+   area+=Math.abs((b[0]-a[0])*(c[2]-a[2])-(b[2]-a[2])*(c[0]-a[0]))/2
+  }
+  assert.ok(Math.abs(area-(yard?336:400))<1e-5)
+  assert.ok(vertices.some(([,y])=>y>15))
+  assert.ok(vertices.every(([,y])=>y>=15&&y<=18))
+  assert.ok(features.some(([a])=>a[1]>18))
+ }
+})
+test('Windows are recessed in the mesh with real reveals and projecting sills',()=>{
+ for(let variant=0;variant<12;variant++){
+  const panes=[],trim=[]
+  const at=(u,v,d)=>[u*12,(1-v)*17,d]
+  windowWall(0,variant,12,17,at,{vertex:(...a)=>panes.push(a)},{quad:(...a)=>trim.push(...a.slice(0,4))})
+  assert.ok(panes.some(([,y,d])=>y<4&&d<=-.2))
+  assert.ok(panes.some(([,y,d])=>y>5&&d<=-.2))
+  assert.ok(trim.some(([,,d])=>d>0)&&trim.some(([,,d])=>d<0))
+  assert.ok(panes.flat().every(Number.isFinite))
+ }
 })

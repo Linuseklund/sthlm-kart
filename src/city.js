@@ -1,3 +1,5 @@
+import {pitchedRoof} from './roof.js'
+import {windowWall} from './windows.js'
 import * as T from 'three'
 import {cityData,points} from './cartography.js'
 import {facades,groundTexture} from './architecture.js'
@@ -111,73 +113,87 @@ export function buildings(parent,k,palette,texture,detail){
  }
  const trim=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
  const batches=new Map()
- for(const [id,decimeters,...rings] of cityData[k].buildings){
-  // The iron lift and the church front have their own geometry at these coordinates.
+ // Keep only one block's expanded vertex arrays in memory at a time.
+ for(const building of cityData[k].buildings){
+  const [id,,ring]=building
   if(k===2&&id===103570725||k===4&&id===35275663)continue
-  const key=Math.floor(rings[0][0]/750)+100*Math.floor(rings[0][1]/750)
-  if(!batches.has(key))batches.set(key,[surface(parent,wall,true),surface(parent,trim,true)])
-  const [stone,roof]=batches.get(key)
-  const base=k===5&&portals.has(id)?7:-.36
-  const height=Math.max(base+3,id===152108308?4:decimeters/10)
-  const h=height-Math.min(2.4,(height-base)*.13)
-  const cap=[0x414553,0x346861,0x444146,0x48525c,0x6a483d][id%5]
-  const solid=masonry.get(id)
-  const variant=id===1347941204?0:id===1347941213?3:id%12
-  const sx=variant%4,sy=Math.floor(variant/4)
-  roof.top(rings,height,cap)
-  for(const row of rings){
-   const outline=points(row)
-   for(let j=0;j<outline.length;j++){
-    const [x,z]=outline[j],[a,b]=outline[(j+1)%outline.length]
-    const dx=a-x,dz=b-z,len=Math.hypot(dx,dz)
-    if(len<.02)continue
-    const nx=dz/len,nz=-dx/len
-    const band=(low,high,c,off=0)=>roof.quad([x+nx*off,low,z+nz*off],[x+nx*off,high,z+nz*off],[a+nx*off,high,b+nz*off],[a+nx*off,low,b+nz*off],c)
-    band(h,height,cap);band(h-.3,h+.08,0xffe9c3,.04)
-    const n=Math.max(1,Math.round(len/Math.max(9,Math.min(18,h*.73))))
-    if(base<0)detail(id,x,z,dx,dz,len,h,height,n,solid)
-    if(solid||len<1.6||height<6){
-     band(base,h,solid||palette[id%palette.length])
-     if(height<6&&len>3){
-      const kiosk=(u,y)=>[x+dx*u+nx*.08,y,z+dz*u+nz*.08]
-      for(let f=0;f<4;f++){
-       const u=(f+.14)/4
-       roof.quad(kiosk(u,.65),kiosk(u,h-.54),kiosk(u+.19,h-.54),kiosk(u+.19,.65),0x254557)
+  const key=Math.floor(ring[0]/550)+100*Math.floor(ring[1]/550)
+  if(!batches.has(key))batches.set(key,[])
+  batches.get(key).push(building)
+ }
+ for(const block of batches.values()){
+  const stone=surface(parent,wall,true),roof=surface(parent,trim,true)
+  for(const [id,decimeters,...rings] of block){
+   const base=k===5&&portals.has(id)?7:-.36
+   const height=Math.max(base+3,id===152108308?4:decimeters/10)
+   const h=height-Math.min(2.4,(height-base)*.13)
+   const cap=[0x414553,0x346861,0x444146,0x48525c,0x6a483d][id%5]
+   const solid=masonry.get(id)
+   const variant=id===1347941204?0:id===1347941213?3:id%12
+   const sx=variant%4,sy=Math.floor(variant/4)
+   if(base>0)roof.top(rings,height,cap)
+   else pitchedRoof(rings,h,height,cap,roof)
+   for(const row of rings){
+    const outline=points(row)
+    for(let j=0;j<outline.length;j++){
+     const [x,z]=outline[j],[a,b]=outline[(j+1)%outline.length]
+     const dx=a-x,dz=b-z,len=Math.hypot(dx,dz)
+     if(len<.02)continue
+     const nx=dz/len,nz=-dx/len
+     const band=(low,high,c,off=0)=>roof.quad([x+nx*off,low,z+nz*off],[x+nx*off,high,z+nz*off],[a+nx*off,high,b+nz*off],[a+nx*off,low,b+nz*off],c)
+     if(base>0)band(h,height,cap)
+     else{
+      // Sweep the cornice along the facade with mitred returns at corners.
+      const eave=(i,d,y)=>{
+       const u=outline[(i+outline.length-1)%outline.length],v=outline[i%outline.length],w=outline[(i+1)%outline.length]
+       const normal=(a,b)=>{
+        const l=Math.hypot(b[0]-a[0],b[1]-a[1])||1
+        return [(b[1]-a[1])/l,(a[0]-b[0])/l]
+       }
+       const a=normal(u,v),b=normal(v,w),t=d/Math.max(.5,1+a[0]*b[0]+a[1]*b[1])
+       return [v[0]+t*(a[0]+b[0]),h+y,v[1]+t*(a[1]+b[1])]
       }
-      band(h-.52,h-.36,0x20503d,.15)
+      let l=eave(j,0,-.34),r=eave(j+1,0,-.34)
+      for(const [d,dy,c] of [[.13,-.31,0xb09273],[.15,-.21,0xffebce],[.32,-.105,0xe3c7a8],[.34,0,0xffefdc],[0,0,cap]]){
+       const a=eave(j,d,dy),b=eave(j+1,d,dy)
+       roof.quad(l,a,b,r,c);l=a;r=b
+      }
      }
-     if(solid&&len>2.65){
-      const windows=Math.floor(len/3.3),floors=Math.max(1,Math.round((h-base)/4))
-      for(let f=0;f<floors;f++)for(let m=0;m<windows;m++){
-       const center=(m+.5)/windows,y=base+(f+.55)*(h-base)/floors
-       const edge=(u,v,d=.07)=>[x+dx*center-nz*u+nx*d,y+v,z+dz*center+nx*u+nz*d]
-       roof.quad(edge(-.75,-1.13),edge(-.75,1.13),edge(.75,1.13),edge(.75,-1.13),0x29354a)
-       roof.quad(edge(-.92,-1.26),edge(-.92,-1.12),edge(.92,-1.12),edge(.92,-1.26),0xffe6c6)
-       if(k===1||id===29368){
-        roof.quad(edge(-.04,-1.12,.1),edge(-.04,1.13,.1),edge(.04,1.13,.1),edge(.04,-1.12,.1),0xeacaaa)
-        roof.quad(edge(-.75,.3,.11),edge(-.75,.4,.11),edge(.75,.4,.11),edge(.75,.3,.11),0xeacaaa)
+     const n=Math.max(1,Math.round(len/Math.max(9,Math.min(18,h*.73))))
+     const near=base<0&&detail(id,x,z,dx,dz,len,h,height,n,solid)
+     if((near&&len/n>=5)||(height<6&&len>3)){
+      for(let m=0;m<n;m++){
+       const at=(u,v,d)=>[x+dx*(m+1-u)/n+nx*d,h-(h-base)*v,z+dz*(m+1-u)/n+nz*d]
+       windowWall(k,variant,len/n,h-base,at,stone,roof,height<6?palette[id%palette.length]:solid)
+      }
+      continue
+     }
+     if(solid||len<1.6||height<6){
+      band(base,h,solid||palette[id%palette.length])
+      if(solid&&len>2.65){
+       const windows=Math.floor(len/3.3),floors=Math.max(1,Math.round((h-base)/4))
+       for(let f=0;f<floors;f++)for(let m=0;m<windows;m++){
+        const center=(m+.5)/windows,y=base+(f+.55)*(h-base)/floors
+        const edge=(u,v,d=.07)=>[x+dx*center-nz*u+nx*d,y+v,z+dz*center+nx*u+nz*d]
+        roof.quad(edge(-.75,-1.13),edge(-.75,1.13),edge(.75,1.13),edge(.75,-1.13),0x29354a)
+        roof.quad(edge(-.92,-1.26),edge(-.92,-1.12),edge(.92,-1.12),edge(.92,-1.26),0xffe6c6)
+        if(k===1||id===29368){
+         roof.quad(edge(-.04,-1.12,.1),edge(-.04,1.13,.1),edge(.04,1.13,.1),edge(.04,-1.12,.1),0xeacaaa)
+         roof.quad(edge(-.75,.3,.11),edge(-.75,.4,.11),edge(.75,.4,.11),edge(.75,.3,.11),0xeacaaa)
+        }
        }
       }
-     }
-    }else{
-     for(let m=0;m<n;m++){
-      const put=(u,v)=>stone.vertex(x+dx*(m+u)/n,base+(h-base)*v,z+dz*(m+u)/n,0,(sx+.996-u*.992)/4,1-(sy+.996-v*.992)/3)
-      put(0,0);put(0,1);put(1,1);put(0,0);put(1,1);put(1,0)
-     }
-    }
-    if(len>9&&h>10){
-     const count=Math.floor(len/5.6)
-     for(let m=0;m<count;m++){
-      const u=(m+.5)/count,cx=x+u*dx,cz=z+u*dz
-      const edge=(d,y)=>[cx-nz*d+nx*(Math.abs(d)>.6?.05:.1),y,cz+nx*d+nz*(Math.abs(d)>.6?.05:.1)]
-      roof.quad(edge(-.75,h+.35),edge(-.75,height-.17),edge(.75,height-.17),edge(.75,h+.35),0xa59780)
-      roof.quad(edge(-.55,h+.43),edge(-.55,height-.37),edge(.55,height-.37),edge(.55,h+.43),0x202c3e)
+     }else{
+      for(let m=0;m<n;m++){
+       const put=(u,v)=>stone.vertex(x+dx*(m+u)/n,base+(h-base)*v,z+dz*(m+u)/n,0,(sx+.996-u*.992)/4,1-(sy+.996-v*.992)/3)
+       put(0,0);put(0,1);put(1,1);put(0,0);put(1,1);put(1,0)
+      }
      }
     }
    }
   }
+  stone.finish();roof.finish()
  }
- for(const pair of batches.values())for(const batch of pair)batch.finish()
 }
 
 // Distant shores use one instanced material. Window frequency follows the

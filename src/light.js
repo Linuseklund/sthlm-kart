@@ -56,6 +56,7 @@ export function vehicleShade(car,police=false){
    }
   `+shader.fragmentShader.replace('gl_FragColor = vec4( color, opacity * ( 1.0 - getShadowMask() ) );',`
    vec2 p=roadPoint;
+   ${police?'':'p*=vec2(1.68,1.62);'}
    vec2 body=vec2(1.05,${police?'2.30':'1.43'});
    vec2 wheel=vec2(1.,${police?'1.52':'.96'});
    float ambient=rounded(p,body+.06,0.98)*.56;
@@ -64,7 +65,7 @@ export function vehicleShade(car,police=false){
    float silhouette=max(rounded(q,body,.26),rounded(abs(q)-wheel,vec2(.35,.48),.19));
    ${police?`silhouette=max(silhouette,rounded(p-castRay*1.65-vec2(0.,.39),vec2(1.,1.65),.44));`:`
      silhouette=max(silhouette,1.-smoothstep(.42,1.04,length(p-castRay*1.45)));
-     silhouette=max(silhouette,1.-smoothstep(.62,1.31,length(p-castRay*2.52))); `}
+     silhouette=max(silhouette,1.-smoothstep(.62,1.31,length(p-castRay*1.52))); `}
    float contact=max(ambient,tyre*.78);
    if(contact+silhouette<.002) discard;
    float dark=1.-(1.-contact)*(1.-.5*silhouette*getShadowMask());
@@ -85,7 +86,7 @@ export function vehicleShade(car,police=false){
   local.copy(light).applyQuaternion(inverse.copy(frame).invert())
   ray.set(-local.x,-local.z).divideScalar(Math.max(.48,local.y))
   patch.quaternion.copy(car.quaternion).invert().multiply(frame).multiply(ground)
-  patch.position.set(0,.026,0)
+  patch.position.set(0,police?.026:.035,0)
  }
 }
 

@@ -1,3 +1,4 @@
+import {facadeOrder} from './windows.js'
 import * as T from 'three'
 
 const stores=['BAGERI','BOKHANDEL','KONDITORI','KAFFE','BLOMMOR','MAT & DELI','KROG','FISKHALL','BISTRO','SÖMMERI','GLASS','HOTELL']
@@ -89,7 +90,7 @@ export function facades(parent,k,palette,texture){
  function decorate(){
   const c=tiles.image.getContext('2d')
   const w=source.naturalWidth/2,h=source.naturalHeight/2
-  const order=[[0,3,2,1],[1,1,3,2],[2,1,3,1],[2,0,3,0],[1,3,0,2],[1,2,0,3]][k]
+  const order=facadeOrder[k]
   for(let i=0;i<8;i++){
    const n=i<4?order[i]:order[(i+2)%4]
    const x=i%4*512,y=Math.floor(i/4)*512

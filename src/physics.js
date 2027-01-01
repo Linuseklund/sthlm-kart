@@ -1,3 +1,4 @@
+import {kartSize} from './dimensions.js'
 import {steering} from './session.js'
 import {streetPlan,streetAt} from './streets.js'
 import {pursue} from './pursuit.js'
@@ -209,16 +210,16 @@ export function step(r,dt){
    const [back,front]=ds>0?[a,b]:[b,a]
    back.v=Math.min(back.v,front.v);back.s-=3-Math.abs(ds);continue
   }
-  if(Math.abs(ds)>=2.9||Math.abs(dx)>=2.18)continue
-  if(Math.abs(ds)>1.9&&Math.abs(dx)<1.5){
+  if(Math.abs(ds)>=kartSize.length||Math.abs(dx)>=kartSize.width)continue
+  if(Math.abs(ds)>kartSize.length*.65&&Math.abs(dx)<kartSize.width*.7){
    const [back,front]=ds>0?[a,b]:[b,a]
    const dv=Math.max(0,back.v-front.v)
    back.v-=dv*.67;front.v+=dv*.47
-   front.s+=2.9-Math.abs(ds)
+   front.s+=kartSize.length-Math.abs(ds)
    // Resolve contact at the end of this tick, before the next interpolation.
    if(front.s>=line)finish(front,line,r.t)
   }else{
-   const sign=dx>=0?1:-1,force=2.18-Math.abs(dx)
+   const sign=dx>=0?1:-1,force=kartSize.width-Math.abs(dx)
    a.x-=sign*force*.51;b.x+=sign*force*.51
    const impulse=Math.max(3,sign*(a.dx-b.dx)*.9)
    a.dx-=sign*impulse;b.dx+=sign*impulse

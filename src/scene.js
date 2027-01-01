@@ -1,3 +1,5 @@
+import {mountChassis} from './kart.js'
+import {kartSize} from './dimensions.js'
 import {resolution} from './resolution.js'
 import {cafe,spectator,stureTerrace} from './summer.js'
 import {crowns,distantGroves} from './foliage.js'
@@ -81,53 +83,16 @@ function sign(parent,str,w,h,pos,angle=0,bg='#113377'){
 }
 function kart(parent,i,number){
  const car=new T.Group();parent.add(car)
- const {box,ball,cyl,round,add}=batch(car,false)
+ const {box,ball,cyl,round,add,origin}=batch(car,false)
  const color=colors[i],skin=i===2?0xa35d39:0xffbb88,hair=[0xffb52c,0x572a19,0x24171f,0xc95015][i]
  vehicleShade(car)
- box(black,0,.38,0,1.8,.32,2.77)
- round(color,0,.64,-.12,2.12,.84,3.05)
- box(color,0,.72,1.13,1.65,.55,.49)
- box(yellow,0,.77,1.391,1.65,.09,.03)
- box(black,0,.44,1.42,1.83,.18,.15)
- box(0x252535,0,1,.43,1.13,.77,.3)
- for(const s of [-1,1]){
- // Tubular chassis, coiled rear springs and heat-stained exhaust collars.
- box(0x414759,s*.76,.37,.11,.14,.12,2.52)
- cyl(0xbbc5c6,s*.82,.76,1.18,.084,.6,.084)
- for(let n=0;n<6;n++)cyl(n%2?0xf9b32a:0xcf6515,s*.82,.59+n*.065,1.18,.18,.037,.18)
- for(let n=0;n<3;n++)cyl([0x3c4656,0xc0ad8e,0x6e88a4][n],s*.67,.51,1.41+n*.11,.36,.065,.36,0,PI/2)
- box(color,s*1.01,.67,0,.48,.42,.99)
- box(white,s*1.01,.77,0,.5,.073,1.02)
- box(0x5c6281,s*.63,1.04,1.03,.105,.55,.13)
- cyl(0x99a6ba,s*.67,.51,1.47,.31,.4,.31,0,PI/2)
- cyl(black,s*.67,.51,1.68,.22,.02,.22,0,PI/2)
- box(0x15182b,s*.51,.85,1.39,.42,.21,.076)
- box(0xff3527,s*.51,.85,1.43,.34,.145,.05)
- box(0xffd995,s*.51,.86,1.459,.19,.076,.02)
- }
- box(color,0,1.31,1.04,2.3,.15,.46,0,.12)
- box(yellow,0,1.31,1.282,2.27,.048,.03)
- for(const side of [-1,1]){
-  box(color,side*1.14,1.33,1.05,.067,.34,.54,0,.12)
-  box(white,side*1.144,1.34,1.33,.069,.083,.05)
-  for(const a of [-1,1])box(0xffdf8a,side*.51+a*.135,.85,1.43,.04,.11,.025)
-  for(let n=0;n<3;n++)box(0x151623,side*.37,.59+n*.053,1.397,.24,.028,.034)
- }
- // Race roundel on the spoiler. Numbers identify players even in matching outfits.
- for(const d of [-1,1]){
-  for(let j=0;j<3;j++)box(j===1?white:yellow,d*(.86-j*.085),1.405,1.043,.05,.024,.44,.28*d,.12)
-  cyl(0xd7e9ed,d*1.14,1.334,1.05,.12,.02,.12,0,0,PI/2)
- }
  const numberMap=texture(128,128,c=>{
   c.fillStyle='#122140';c.fillRect(0,0,128,128)
   c.beginPath();c.arc(64,64,58,0,TAU);c.fillStyle='#fff4d7';c.fill()
   c.font='italic 900 106px sans-serif';c.textAlign='center';c.fillStyle='#14223f';c.fillText(String(number),61,103)
  })
- const plate=new T.Mesh(new T.CircleGeometry(.253,24),new T.MeshBasicMaterial({map:numberMap}))
- plate.position.set(0,1.295,1.354);plate.rotation.x=-.19;car.add(plate)
- box(white,0,.83,1.41,.4,.26,.04)
- box(blue,0,.83,1.44,.38,.236,.02)
- box(yellow,-.04,.83,1.46,.06,.24,.02);box(yellow,0,.83,1.46,.38,.058,.02)
+ const {flames,stops}=mountChassis(car,color,numberMap)
+ origin(0,-.074,.042,0,0,.365)
  // Embroidered waistcoat, gathered linen sleeves and hands.
  round(color,0,1.4,0,1.04,1.19,.88)
  cyl(white,0,1.83,0,.89,.16,.82)
@@ -139,6 +104,7 @@ function kart(parent,i,number){
  }
  for(let j=0;j<6;j++)ball(white,.108*Math.cos(j*TAU/6),1.58+.105*Math.sin(j*TAU/6),.432,.12,.12,.075)
  ball(yellow,0,1.58,.46,.12,.12,.09)
+ origin(0,.255,.033,0,0,.214)
  round(skin,0,2.35,-.09,1.58,1.56,1.56)
  round(hair,0,2.52,.087,1.69,1.55,1.59)
  // Overlapping locks, woven hair ribbons and hand-stitched cap bands.
@@ -160,6 +126,7 @@ function kart(parent,i,number){
  round(0xf18364,s*.48,2.16,-.68,.22,.095,.1)
  }
  round(skin,0,2.17,-.87,.2,.17,.14)
+ for(let j=-3;j<=3;j++)round(0x743c2e,j*.047,2.027+j*j*.007,-.805+j*j*.001,.062,.032,.035)
  if(i===0||i===2){
  for(const s of [-1,1]){
  for(let j=0;j<6;j++)ball(hair,s*(.63+.055*Math.sin(j*2.7)),2.29-j*.135,.36+j*.071,.41-j*.032,.37,.4-j*.031)
@@ -195,15 +162,6 @@ function kart(parent,i,number){
  ball(red,0,3.47,.31,.51,.44,.49)
  }
  add()
- const flames=[],stops=new T.Group()
- car.add(stops)
- for(const s of [-1,1]){
- const flame=new T.Mesh(new T.ConeGeometry(.15,1,6),new T.MeshBasicMaterial({color:0x5ffbff}))
- flame.rotation.x=PI/2;flame.position.set(s*.67,.51,2.1);car.add(flame);flames.push(flame)
- const light=new T.Mesh(new T.BoxGeometry(.37,.16,.036),new T.MeshBasicMaterial({color:0xff2614}))
- light.position.set(s*.51,.85,1.488)
- stops.add(light)
- }
  return {car,flames,stops,slip:0,rollWheels:wheels(car)}
 }
 function city(parent,r,k,live){
@@ -406,7 +364,7 @@ export function scene(canvas,r,me){
  const reduce=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches
  let rubber=0,lastSkid=-1,viewSpeed=0,kick=0,roll=0,heading,prevS
  const particles=Array.from({length:36},()=>{
- const m=new T.Mesh(new T.OctahedronGeometry(.11),new T.MeshBasicMaterial({color:yellow}));root.add(m);m.visible=false;return m
+ const m=new T.Mesh(new T.OctahedronGeometry(.052),new T.MeshBasicMaterial({color:yellow}));root.add(m);m.visible=false;return m
  })
  const pixelRatio=resolution(live)
  let index=0,aspect,dim=''
@@ -437,7 +395,7 @@ export function scene(canvas,r,me){
  const bearing=Math.atan2(next.x-line.x,line.z-next.z)
  const aim=at.h+.65*angleDiff(bearing,at.h)+.22*(self.heading||0)
  heading=reset?aim:aim+clamp(angleDiff(heading,aim)*(1-mix(12)),-.34,.34)
- const dist=(aspect<1?10:9.1)+viewSpeed*.019-4.1*close
+ const dist=(aspect<1?5.54:4.76)+viewSpeed*.012-1.42*close
  // Bound the chase camera to the roadway, even on a tight inside turn.
  const back=streetAt(road,self.s-dist)
  const bound=back.width*.61
@@ -446,11 +404,11 @@ export function scene(canvas,r,me){
  const blend=Math.min(1,Math.min(1.1,back.width*.26)/Math.max(.01,Math.hypot(idealX-cam.x,idealZ-cam.z)))
  const cx=cam.x+(idealX-cam.x)*blend,cz=cam.z+(idealZ-cam.z)*blend
  const span=Math.hypot(cx-at.x,cz-at.z)
- const y=Math.max(at.y+4.92-at.slope*4-1.6*close,cam.y+3.45-1.2*close)
+ const y=Math.max(at.y+2.21-at.slope*2-.48*close,cam.y+1.57-.4*close)
  camera.position.set(cx,y,cz)
- camera.fov=(aspect<1?76:63)+(reduce?3:viewSpeed*.16+kick*5)+Math.max(0,8.6-span)*4
- const ahead=Math.min(4.9,span*.48)
- camera.lookAt(at.x+ahead*Math.sin(heading)-follow*.13*Math.cos(heading),at.y+3.1+at.slope*ahead-1.1*close,at.z-ahead*Math.cos(heading)-follow*.13*Math.sin(heading))
+ camera.fov=(aspect<1?71:57)+(reduce?3:viewSpeed*.16+kick*5)+Math.max(0,4.6-span)*6
+ const ahead=Math.min(3.2,span*.61)
+ camera.lookAt(at.x+ahead*Math.sin(heading)-follow*.13*Math.cos(heading),at.y+1.01+at.slope*ahead-.17*close,at.z-ahead*Math.cos(heading)-follow*.13*Math.sin(heading))
  roll+=(clamp(-.026*self.steer+self.slide*.0016,-.052,.052)-roll)*mix(9)
  if(!reduce)camera.rotateZ(roll)
  if(!reduce&&self.hit>.12)camera.position.y+=Math.sin(now*.095)*self.hit*.31
@@ -469,31 +427,28 @@ export function scene(canvas,r,me){
  const state=cars[p.i],{car,flames,stops}=state,q=point(road,p.s,p.x)
  stops.visible=p.braking&&!p.crash&&!p.time
  const carStreet=streetAt(road,p.s)
- const carS=(p.s+road.len)%road.len
- const shrink=r.track===1?Math.min(1,Math.max(0,Math.min((carS-748)/35,(1168-carS)/35))):0
- car.scale.setScalar(1-.48*shrink)
  state.rollWheels(p.v,p.steer,dt)
  const onPath=!carStreet.narrow&&Math.abs(p.x)>carStreet.width
- car.position.set(q.x,q.y+.057+(onPath?.12:0),q.z)
+ car.position.set(q.x,q.y+(onPath?.115:0),q.z)
  if(p.crash&&p.damage==='water'){
   const t=(p.impactDuration||1.32)-p.crash,side=Math.sign(p.x)
   const fall=point(road,p.s,p.x+side*Math.min(6,t*8))
   car.position.set(fall.x,Math.max((r.track===2?-15:-3)-2,q.y+.12-22*t*t),fall.z)
  }
  const delta=((p.s-self.s+road.len*4.5)%road.len)-road.len*.5
- const blocksView=delta< -1.35&&delta> -14&&Math.abs(self.x-p.x)<2.1
- car.visible=!p.left&&(!p.time||p.i===me)&&(p.i===me||(!blocksView&&car.position.distanceTo(camera.position)>5.95))
+ const blocksView=delta< -.94&&delta> -8&&Math.abs(self.x-p.x)<1.07
+ car.visible=!p.left&&(!p.time||p.i===me)&&(p.i===me||(!blocksView&&car.position.distanceTo(camera.position)>2.49))
  const tail=p.drift?(p.driftSide||Math.sign(p.steer))*(p.counter?.12:.42):0
  state.slip+=(tail-state.slip)*mix(p.counter?18:11)
  const spin=((p.impactDuration||.72)-p.crash)*3*Math.sign(p.x)
  const yaw=p.crash?spin:clamp((p.heading||0)+state.slip+.08*p.steer-.007*p.slide,-.84,.84)
- car.rotation.set(q.slope,-q.h-yaw,-p.steer*.054,'YXZ')
+ car.rotation.set(q.slope,-q.h-yaw,0,'YXZ')
  car.userData.shade(direction,q,yaw,p.crash&&p.damage==='water')
  if(p.i===me&&(p.drift||Math.abs(p.slide)>4||p.input&2)&&p.v>7&&Math.abs(lastSkid-p.s)>.65){
   lastSkid=p.s
   for(const side of [-1,1]){
-   const spot=behind.set(side*.97,0,.94).applyQuaternion(car.quaternion).multiplyScalar(car.scale.x)
-   print.position.set(q.x+spot.x,q.y+.047-.94*q.slope+(onPath?.12:0),q.z+spot.z)
+   const spot=behind.set(side*kartSize.rearTrack/2,0,kartSize.wheelbase/2).applyQuaternion(car.quaternion).multiplyScalar(car.scale.x)
+   print.position.set(q.x+spot.x,q.y+.047-kartSize.wheelbase/2*q.slope+(onPath?.12:0),q.z+spot.z)
    print.rotation.set(q.slope-PI/2,-q.h-Math.atan2(p.dx,p.v),0,'YXZ')
    print.updateMatrix();skidMarks.setMatrixAt(rubber++%180,print.matrix)
   }
@@ -502,14 +457,14 @@ export function scene(canvas,r,me){
  for(const flame of flames){flame.visible=p.boost>0;flame.scale.y=1+.56*Math.sin(now*.04)}
  if(p.i!==me){
  const tag=document.getElementById('tag'+p.i)
- dest.copy(car.position);dest.y+=3.95;dest.project(camera)
+ dest.copy(car.position);dest.y+=1.46;dest.project(camera)
  tag.hidden=intro||!car.visible||Math.abs(dest.x)>1||Math.abs(dest.y)>1||dest.z>1||dest.z<0||car.position.distanceTo(camera.position)>70
  if(!tag.hidden){tag.style.left=(dest.x*.5+.5)*100+'%';tag.style.top=(.5-.5*dest.y)*100+'%'}
  }
  if((p.drift||p.hit||Math.abs(p.slide)>4)&&car.visible){
  for(const side of [-1,1]){
  const m=particles[index++%particles.length]
- m.position.copy(behind.set(side,.4,1.45).applyQuaternion(car.quaternion).add(car.position))
+ m.position.copy(behind.set(side*.61,.17,.68).applyQuaternion(car.quaternion).add(car.position))
  m.material.color.set(p.hit||p.charge>driftReady?0xffba04:p.drift?0x26dcff:0xced4dc)
  m.visible=true;m.userData.life=.25;m.scale.set(.55,.65,2.1);m.rotation.copy(car.rotation)
  }
@@ -538,7 +493,7 @@ export function scene(canvas,r,me){
   mirror.aspect=width/height
   const gap=Math.max(0,self.s-unit.s)
   mirror.fov=Math.max(18,Math.min(52,220/(gap+1)))
-  mirror.position.set(at.x,at.y+2.25,at.z)
+  mirror.position.set(at.x,at.y+1.51,at.z)
   mirror.lookAt(cop.position.x,cop.position.y+1.45,cop.position.z)
   mirror.updateProjectionMatrix()
   cars[me].car.visible=false;cop.visible=true;police.flash(now)

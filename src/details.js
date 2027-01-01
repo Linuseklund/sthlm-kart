@@ -24,20 +24,12 @@ export function frontage(road,kit){
   })
   const iron=0x253343,stone=0xffe6c6,tin=0x506167
   origin(mx,0,mz,Math.atan2(nx,nz))
-  box(stone,0,h-.19,.18,len,.27,.39)
-  box(tin,0,h+.01,.19,len,.11,.44)
   box(0x706354,0,.2,.04,len,.4,.14)
   if(len>11&&H>12){
    if(!tight)for(const side of [-1,1]){
     const a=side*(len*.5-.25)
     cyl(tin,a,h*.5,.16,.17,h,.17)
     for(let i=1;i<h;i+=4)box(iron,a,i,.17,.22,.11,.2)
-   }
-   for(let j=0;j<Math.ceil(len/18);j++){
-    const u=len*((j+.4)/Math.ceil(len/18)-.5)
-    box(0x724034,u,H+.64,-1.92,1.05,1.5,.9)
-    box(0x423e41,u,H+1.4,-1.92,1.27,.15,1.11)
-    for(const s of [-1,1])cyl(tin,u+.25*s,H+1.63,-1.92,.28,.35,.28)
    }
   }
   if(!solid&&id%12>=4&&h>8&&len/n>5&&!(road.k===1&&tight)){
@@ -59,20 +51,9 @@ export function frontage(road,kit){
     box(paint,u,y(433),.098,bay*.94,.1,.22)
     box(0xb78e57,u,y(409),.12,bay*.94,.062,.27)
     for(const x of [249,268])box(0xe9bd75,col(x),y(472),.17,.055,.49,.11)
-    if(id%12>=8){
-     const rows=3+id%3,cols=id%3===0?4:5
-     for(let f=0;f<rows;f++){
-      const base=20+(f+.73)*372/rows+10
-      for(let m=0;m<cols;m++){
-       const x=col(31+(m+.5)*450/cols)
-       box(stone,x,y(base),.11,bay*.145,.111,.29)
-       if(!tight&&f===rows-1)box(0xffedce,x,y(base-.73*372/rows-5),.15,bay*.148,.15,.34)
-      }
-     }
-    }
    }
   }
-  if(tight||solid||id===1347941203||id===1347941204||id===1347941213||id===24210110||h<10)return
+  if(tight||solid||id===1347941203||id===1347941204||id===1347941213||id===24210110||h<10)return true
   const bay=len/n
   const lintel=Math.max(3.2,(h+.36)*.227-.36)
   box(stone,0,lintel,.16,len,.18,.36)
@@ -105,5 +86,6 @@ export function frontage(road,kit){
     }
    }
   }
+  return true
  }
 }

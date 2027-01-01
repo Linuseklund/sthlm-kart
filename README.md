@@ -33,7 +33,7 @@ Kartdata © [OpenStreetMaps bidragsgivare](https://www.openstreetmap.org/copyrig
 
 `path*.json` innehåller rundor på det kartlagda vägnätet, gatunamn, korsningar och avstånd till fasader. `city*.json` innehåller byggnadskonturer, sidogator, parker, träd och vatten. Plan geometri har origo vid 59,33° N och 18,07° Ö. X växer österut och Z söderut. Linjer och polygoner lagras i femtedels meter. Träd och avlägsna hus har heltalskoordinater i meter.
 
-Bankartan använder de ursprungliga vägpunkterna. Den körbara mittlinjen rundas av i skarpa svängar. I denna version ligger 99,8 % av de 16 440 mätpunkterna inom en meter från den valda rutten i källan. Största uppmätta avvikelsen är cirka 1,2 meter. Detta mäter bearbetningen av kartan, inte avvikelsen från en fysisk inmätning. Gatubredd och körfält utgår från kartan. För att ge fyra kartar plats att köra om har vi breddat körbanan där fasaderna tillåter det. Medelbredden varierar mellan 12,7 och 16,9 meter per bana. Trottoarer, cykelställ och planteringar följer den nya bredden. Vissa träd har flyttats ut eller utelämnats för att ge plats. Färjor, uteserveringar, åskådare och extra träd i parker ingår i spelets scenografi. Upplösningen justeras under loppet efter bildfrekvensen. Spelrutten kan gå mot enkelriktat, på gågator och över torg. Genom gränder i Gamla stan minskas kartarnas storlek och hastighet. Fasaderna är stiliserade. Höjder som saknas i underlaget uppskattas och broar, tunnlar, marknivåer, möblering och vissa landmärken är modellerade för spelet. Använd inte banorna för navigering.
+Bankartan använder de ursprungliga vägpunkterna. Den körbara mittlinjen rundas av i skarpa svängar. I denna version ligger 99,8 % av de 16 440 mätpunkterna inom en meter från den valda rutten i källan. Största uppmätta avvikelsen är cirka 1,2 meter. Detta mäter bearbetningen av kartan, inte avvikelsen från en fysisk inmätning. Gatubredd och körfält utgår från kartan. För att ge fyra kartar plats att köra om har vi breddat körbanan där fasaderna tillåter det. Medelbredden varierar mellan 12,7 och 16,9 meter per bana. Trottoarer, cykelställ och planteringar följer den nya bredden. Vissa träd har flyttats ut eller utelämnats för att ge plats. Färjor, uteserveringar, åskådare och extra träd i parker ingår i spelets scenografi. Upplösningen justeras under loppet efter bildfrekvensen. Spelrutten kan gå mot enkelriktat, på gågator och över torg. I Gamla stans smalaste gränder sänks hastigheten och kartarna kör på led. Fasaderna är stiliserade. Höjder som saknas i underlaget uppskattas och broar, tunnlar, marknivåer, möblering och vissa landmärken är modellerade för spelet. Använd inte banorna för navigering.
 
 ### Generera om data
 
@@ -48,6 +48,12 @@ npm test
 ```
 
 Använd bara den lokalt genererade mellanfilen med pickle. Nya kartversioner kan ändra vägval. Kontrollera även skyltar, kameror, broarnas längd och landmärken när avstånden ändras.
+
+## Mått och 3D-modeller
+
+En enhet motsvarar en meter. Förebilden är en vuxen tävlingskart. Modellmåtten är 1,90 m längd, 1,40 m bredd över bakdäcken, 1,05 m hjulbas, 32 mm ramrör och 35 mm markfrigång. Framdäcken har diametern 254 mm och bakdäcken 280 mm. Ramen, de välvda plastkåporna, sätet, motorn, avgasröret och däckens tvärsnitt genereras i kod. Kontakt mellan kartar beräknas med längd och bredd i banans koordinater. Förarna och kläderna är stiliserade.
+
+Taket följer husets ytterväggar och öppningar för innergårdar. Programmet beräknar takfall, taklister och murade skorstenar från konturen. På större fasadytor längs banan ligger glaset upp till 21 cm innanför väggen. Takvinklar, skorstenarnas placering och fönsterdjup är modellval. Enklare fasader används på avstånd.
 
 ## Kör på eget nätverk
 

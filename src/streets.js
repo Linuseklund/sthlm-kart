@@ -1,3 +1,4 @@
+import {kartSize} from './dimensions.js'
 // Half-widths in metres, shared by the physics and bridge models.
 export const bridgeDeck={road:9.55,edge:11.1,lamp:10.9,drop:10.75}
 const indexAt=(r,s)=>((Math.round(s)%r.len)+r.len)%r.len
@@ -14,7 +15,7 @@ export function streetPlan(r,k){
   const tunnel=k===5&&i>=918&&i<1158,bridge=k===5&&!!elevated&&!tunnel
   const junction=!bridge&&!tunnel?r.junctions.find(s=>Math.abs(s-i)<8):undefined
   const narrow=k===1&&i>768&&i<1133
-  const radius=narrow?.64:1.13
+  const radius=kartSize.width/2
   const side=j=>{
    const m=(data.limits.charCodeAt(2*i+j)-65)/5
    const x=Math.max(narrow?.42:1.23,m-radius)
@@ -91,7 +92,7 @@ export function streetPlan(r,k){
   const half=type==='cafe'?.58:w/2,contact=type==='cafe'?3:reach
   for(let n=-contact;n<=contact;n++){
    const a=streetAt(r,s+n)
-   a[key]={kind:type,x:Math.max(a.width,dist-half-1.09)}
+   a[key]={kind:type,x:Math.max(a.width,dist-half-kartSize.width/2)}
   }
  }
  if(k===0)add('post',173,10.42,3.7,3.7) // Svampen
