@@ -73,6 +73,12 @@ npm test
 npm run build
 ```
 
+## Kamera och rörelseoskärpa
+
+Kameran har 180° slutare. Exponeringen motsvarar halva intervallet mellan de två senaste bildrutorna, exempelvis 1/120 sekund vid 60 bilder per sekund. Spelet uppskattar varje bildpunkts rörelse från djupet och kamerans förflyttning, vridning och synfält. Övriga kartar och polisbilen har egna rörelseberäkningar. Den egna karten och föraren hålls skarpa. Backspegeln och instrumenten visas utan oskärpa.
+
+Det här är en approximation med den synliga bilden. Ytor bakom föremål eller utanför bild kan inte återges exakt under exponeringen. Spelet minskar antalet prover vid låg upplösning, hoppar över effekten vid kameraklipp och längre pauser och följer enhetens inställning för minskad rörelse när loppet börjar.
+
 ## Kör på eget nätverk
 
 Installera Node.js 24. Kör `npm ci` och `npm run dev` i projektmappen. Öppna den utskrivna adressen för datorns lokala nätverk (t.ex. http://192.168.1.20:3000) på mobilerna som är anslutna till samma wifi. Spelet behöver en modern webbläsare med WebGL 2. Den lokala servern sparar rum i minnet och fungerar utan internet när beroendena installerats.

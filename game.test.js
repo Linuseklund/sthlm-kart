@@ -886,3 +886,121 @@ test('The mist mask contains all mapped shores with a dry margin for texture cla
   for(const [a,b] of points(ring))assert.ok(a-x>=39&&a<x+width-39&&b-z>=39&&b<z+height-39)
  }
 })
+
+import {exposureHistory,shutterFraction,shutterPass} from './src/shutter.js'
+import {Mesh,MeshBasicMaterial,NoBlending} from 'three'
+
+test('180 degree shutter follows the rendered displacement and scales with depth and frame duration',()=>{
+ assert.equal(shutterFraction,.5)
+ for(const hz of [30,60,120]){
+  const camera=new PerspectiveCamera(65,2,.15,500)
+  const h=exposureHistory([])
+  camera.updateMatrixWorld()
+  assert.equal(h.advance(camera,100,false,false),false)
+  const a=new Vector3(3,0,-6),b=new Vector3(3,0,-60)
+  const previous=a.clone().project(camera)
+  camera.position.x=30/hz
+  camera.updateMatrixWorld()
+  assert.equal(h.advance(camera,100+1000/hz,false,false),true)
+  const travel=p=>{
+   const here=p.clone().project(camera)
+   const then=here.clone().applyMatrix4(h.maps[0])
+   if(p===a)assert.ok(then.distanceTo(previous)<1e-10)
+   return then.distanceTo(here)*shutterFraction
+  }
+  assert.ok(Math.abs(travel(a)/travel(b)-10)<1e-8)
+  assert.ok(Math.abs(travel(a)*hz-15*camera.projectionMatrix.elements[0]/6)<1e-8)
+ }
+})
+test('Matched vehicles remain sharp while the camera turns, and cuts or long pauses reset the shutter',()=>{
+ const camera=new PerspectiveCamera(61,1.9,.15,425)
+ const car=new Group(),h=exposureHistory([car])
+ const pose=()=>{
+  camera.updateMatrixWorld()
+  car.position.set(1,-1,-12).applyMatrix4(camera.matrixWorld)
+  car.quaternion.copy(camera.quaternion)
+ }
+ pose()
+ h.advance(camera,100,false,false)
+ camera.position.set(2,.3,-1)
+ camera.rotation.y=.12
+ pose()
+ h.advance(camera,120,false,false)
+ const p=new Vector3(.3,0,.98)
+ assert.ok(p.clone().applyMatrix4(h.maps[1]).distanceTo(p)<1e-9)
+ assert.ok(p.clone().applyMatrix4(h.maps[0]).distanceTo(p)>.01)
+ car.position.x+=1
+ h.advance(camera,140,false,false)
+ assert.ok(p.clone().applyMatrix4(h.maps[1]).distanceTo(p)>.01)
+ car.visible=false
+ h.advance(camera,160,false,false)
+ car.visible=true;car.position.x+=.6
+ h.advance(camera,180,false,false)
+ assert.ok(h.maps[1].equals(new Matrix4()))
+ for(const args of [[200,true,false],[220,true,true],[1000,true,false],[1000,true,false]]){
+  assert.equal(h.advance(camera,...args),false)
+  assert.ok(h.maps.every(m=>m.equals(new Matrix4())))
+ }
+})
+test('The local kart is masked independently of player number, including tyres and lamps but excluding the shadow',()=>{
+ const cars=Array.from({length:4},()=>({car:new Group()}))
+ for(const {car} of cars){
+  mountChassis(car,0xff8822,null)
+  wheels(car)
+  car.add(new Mesh(undefined,new MeshBasicMaterial({transparent:true,opacity:.57})))
+ }
+ const patrol=new Mesh(),springs=new Mesh()
+ const pass=shutterPass(cars,2,patrol,springs,true)
+ for(const [i,{car}] of cars.entries())car.traverse(obj=>{
+  if(!obj.isMesh)return
+  if(obj.material.transparent)assert.equal(obj.material.opacity,.57)
+  else{
+   assert.equal(obj.material.blending,NoBlending)
+   assert.equal(obj.material.opacity===0,i===2)
+   assert.ok(obj.material.opacity<.25)
+  }
+ })
+ assert.equal(springs.material.opacity,0)
+ const id=patrol.material.opacity
+ assert.ok(id>0&&id<.25)
+ pass.mirror({render(){
+  assert.equal(patrol.material.opacity,1)
+  for(const {car} of cars)car.traverse(o=>{if(o.isMesh&&!o.material.transparent)assert.equal(o.material.opacity,1)})
+ }})
+ assert.equal(patrol.material.opacity,id)
+ pass.dispose()
+})
+test('Exposure resets on a screen resize, stays at 180 degrees as sample count drops, and uses one city draw',()=>{
+ const pass=shutterPass([{car:new Group()}],0,new Group(),new Group(),false)
+ const city=new Scene(),camera=new PerspectiveCamera()
+ let draws=0,post=0,width=800,target,values
+ const renderer={
+  getDrawingBufferSize:s=>s.set(width,500),
+  setRenderTarget:t=>target=t,
+  render(scene){
+   if(scene===city){
+    draws++
+    assert.equal(target.width,width)
+    assert.ok(target.depthTexture.isDepthTexture)
+   }else{
+    post++
+    assert.equal(target,null)
+    values=scene.children[0].material.uniforms
+   }
+  }
+ }
+ pass.draw(renderer,city,camera,10,false,false,false)
+ assert.equal(values.shutter.value,0)
+ pass.draw(renderer,city,camera,26,false,false,false)
+ assert.equal(values.shutter.value,.5)
+ const taps=values.maxPairs.value
+ width=690
+ pass.draw(renderer,city,camera,42,false,false,true)
+ assert.equal(values.shutter.value,0)
+ pass.draw(renderer,city,camera,58,false,false,true)
+ assert.equal(values.shutter.value,.5)
+ assert.ok(values.maxPairs.value<taps)
+ assert.equal(draws,4)
+ assert.equal(post,4)
+ pass.dispose()
+})

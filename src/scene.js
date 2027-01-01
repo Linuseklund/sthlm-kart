@@ -4,6 +4,7 @@ import {pavingInstances} from './paving.js'
 import {springInstances} from './springs.js'
 import {mountChassis} from './kart.js'
 import {kartSize} from './dimensions.js'
+import {shutterPass} from './shutter.js'
 import {resolution} from './resolution.js'
 import {cafe,spectator,stureTerrace} from './summer.js'
 import {crowns,distantGroves} from './foliage.js'
@@ -27,8 +28,9 @@ const v=(x,y,z)=>new T.Vector3(x,y,z)
 const white=0xfff8dd,black=0x182137,red=0xe62927,yellow=0xffc526,blue=0x056ecc
 const shapes={box:new T.BoxGeometry(),ball:new T.DodecahedronGeometry(.5),round:new T.SphereGeometry(.5,12,8),tube:new T.CylinderGeometry(.5,.5,1,12),cone:new T.CylinderGeometry(.03,.5,1,8),roof:new T.CylinderGeometry(.32,.54,1,4,1,false,Math.PI/4),cap:new T.CylinderGeometry(.5,.27,1,24)}
 const matte=pbr('stone',{flatShading:true},true)
-const gloss=pbr('cloth',{flatShading:true},true,true)
-function batch(parent,cast=true,split=false,material=cast?matte:gloss){
+function batch(parent,cast=true,split=false,material=cast?matte:null){
+ const vehiclePart=!material
+ if(vehiclePart)material=pbr('cloth',{flatShading:true},true,true)
  const groups={},temp=new T.Object3D(),frame=new T.Matrix4(),euler=new T.Euler(),quat=new T.Quaternion()
  function origin(x=0,y=0,z=0,ry=0,rx=0,scale=1){
  frame.compose(v(x,y,z),quat.setFromEuler(euler.set(rx,ry,0,'YXZ')),v(scale,scale,scale))
@@ -40,12 +42,12 @@ function batch(parent,cast=true,split=false,material=cast?matte:gloss){
  // Group each prop by its anchor so every part disappears together.
  const anchor=typeof split==='number'?frame:m
  const tile=split?':'+Math.floor(anchor.elements[12]/span)+':'+Math.floor(anchor.elements[14]/span):''
- ;(groups[key+tile]??=[]).push([m,new T.Color(c),finishFor(c,material===gloss?'cloth':'stone')])
+ ;(groups[key+tile]??=[]).push([m,new T.Color(c),finishFor(c,vehiclePart?'cloth':'stone')])
  }
  function add(){
  for(const [key,items] of Object.entries(groups)){
  const base=shapes[key.split(':')[0]]
- const mixed=material===matte||material===gloss
+ const mixed=material===matte||vehiclePart
  // A lightweight geometry wrapper shares all source vertex attributes.
  // Only the material parameters differ per instance.
  const geometry=mixed?new T.BufferGeometry().setIndex(base.index):base
@@ -345,8 +347,9 @@ function city(parent,r,k,live){
  return ornaments.finish()
 }
 export function scene(canvas,r,me){
+ const reduce=!!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches
  if(!renderer){
- renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
+ renderer=new T.WebGLRenderer({canvas,antialias:reduce,powerPreference:'high-performance'})
  renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap
  renderer.shadowMap.autoUpdate=false
  }
@@ -381,7 +384,7 @@ export function scene(canvas,r,me){
  const skidMarks=new T.InstancedMesh(new T.PlaneGeometry(.21,1.3),new T.MeshBasicMaterial({color:0x151721,transparent:true,opacity:.58,depthWrite:false}),180)
  skidMarks.count=0;skidMarks.frustumCulled=false;root.add(skidMarks)
  const print=new T.Object3D()
- const reduce=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+ const shutter=reduce?null:shutterPass(cars,me,police.car,springs.mesh,live)
  let rubber=0,lastSkid=-1,viewSpeed=0,kick=0,roll=0,heading,prevS
  const particles=Array.from({length:36},()=>{
  const m=new T.Mesh(new T.OctahedronGeometry(.052),new T.MeshBasicMaterial({color:yellow}));root.add(m);m.visible=false;return m
@@ -509,7 +512,8 @@ export function scene(canvas,r,me){
  }
  police.flash(now)
  springs.update(camera.position)
- renderer.render(root,camera)
+ if(shutter)shutter.draw(renderer,root,camera,now,intro,reset,ratio<.87)
+ else renderer.render(root,camera)
  mirrorBox.hidden=!showMirror
  if(showMirror){
   // Live second 3D view. No screenshot or pre-rendered police animation.
@@ -526,7 +530,8 @@ export function scene(canvas,r,me){
   renderer.setScissor(left,innerHeight-bottom,width,height)
   renderer.setScissorTest(true)
   springs.mesh.visible=false
-  renderer.render(root,mirror)
+  if(shutter)shutter.mirror(renderer,root,mirror)
+  else renderer.render(root,mirror)
   springs.mesh.visible=springs.mesh.count>0
   renderer.setScissorTest(false)
   renderer.setViewport(0,0,innerWidth,innerHeight)
@@ -534,11 +539,12 @@ export function scene(canvas,r,me){
  }
  }
  previous=()=>{
+ shutter?.dispose()
  const disposed=new Set()
  root.traverse(o=>{
  if(o.isInstancedMesh){o.dispose();if(o===skidMarks||o.userData.ownGeometry)o.geometry.dispose()}
  else if(o.geometry)o.geometry.dispose()
- if(o.material&&o.material!==matte&&o.material!==gloss&&!disposed.has(o.material)){
+ if(o.material&&o.material!==matte&&!disposed.has(o.material)){
   disposed.add(o.material)
   if(o.material.map)o.material.map.dispose()
   o.material.dispose()

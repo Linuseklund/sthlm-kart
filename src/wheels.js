@@ -31,8 +31,8 @@ function buildWheel(){
  return geo
 }
 let geometry
-const enamel=pbr('rubber',{vertexColors:true},true,true)
 export function wheels(car){
+ const enamel=pbr('rubber',{vertexColors:true},true,true)
  const mesh=new T.InstancedMesh(geometry??=buildWheel(),enamel,4)
  mesh.receiveShadow=true
  car.add(mesh)
