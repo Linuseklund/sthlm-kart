@@ -1,3 +1,6 @@
+import {resolution} from './resolution.js'
+import {cafe,spectator,stureTerrace} from './summer.js'
+import {crowns,distantGroves} from './foliage.js'
 import {wheels} from './wheels.js'
 import {furniture,kerbTrees} from './furniture.js'
 import * as T from 'three'
@@ -68,7 +71,7 @@ function sign(parent,str,w,h,pos,angle=0,bg='#113377'){
  const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map}))
  m.position.copy(pos);m.rotation.y=angle;parent.add(m)
 }
-function kart(parent,i){
+function kart(parent,i,number){
  const car=new T.Group();parent.add(car)
  const {box,ball,cyl,round,add}=batch(car,false)
  const color=colors[i],skin=i===2?0xa35d39:0xffbb88,hair=[0xffb52c,0x572a19,0x24171f,0xc95015][i]
@@ -80,13 +83,19 @@ function kart(parent,i){
  box(black,0,.44,1.42,1.83,.18,.15)
  box(0x252535,0,1,.43,1.13,.77,.3)
  for(const s of [-1,1]){
+ // Tubular chassis, coiled rear springs and heat-stained exhaust collars.
+ box(0x414759,s*.76,.37,.11,.14,.12,2.52)
+ cyl(0xbbc5c6,s*.82,.76,1.18,.084,.6,.084)
+ for(let n=0;n<6;n++)cyl(n%2?0xf9b32a:0xcf6515,s*.82,.59+n*.065,1.18,.18,.037,.18)
+ for(let n=0;n<3;n++)cyl([0x3c4656,0xc0ad8e,0x6e88a4][n],s*.67,.51,1.41+n*.11,.36,.065,.36,0,PI/2)
  box(color,s*1.01,.67,0,.48,.42,.99)
  box(white,s*1.01,.77,0,.5,.073,1.02)
  box(0x5c6281,s*.63,1.04,1.03,.105,.55,.13)
  cyl(0x99a6ba,s*.67,.51,1.47,.31,.4,.31,0,PI/2)
  cyl(black,s*.67,.51,1.68,.22,.02,.22,0,PI/2)
- box(0xff3d25,s*.51,.85,1.39,.32,.14,.045)
- box(0xffd995,s*.51,.86,1.42,.19,.076,.02)
+ box(0x15182b,s*.51,.85,1.39,.42,.21,.076)
+ box(0xff3527,s*.51,.85,1.43,.34,.145,.05)
+ box(0xffd995,s*.51,.86,1.459,.19,.076,.02)
  }
  box(color,0,1.31,1.04,2.3,.15,.46,0,.12)
  box(yellow,0,1.31,1.282,2.27,.048,.03)
@@ -96,7 +105,18 @@ function kart(parent,i){
   for(const a of [-1,1])box(0xffdf8a,side*.51+a*.135,.85,1.43,.04,.11,.025)
   for(let n=0;n<3;n++)box(0x151623,side*.37,.59+n*.053,1.397,.24,.028,.034)
  }
- for(let j=0;j<7;j++)box(j%2?white:blue,(j-3)*.075,1.394,1.068,.077,.022,.38,0,.12)
+ // Race roundel on the spoiler. Numbers identify players even in matching outfits.
+ for(const d of [-1,1]){
+  for(let j=0;j<3;j++)box(j===1?white:yellow,d*(.86-j*.085),1.405,1.043,.05,.024,.44,.28*d,.12)
+  cyl(0xd7e9ed,d*1.14,1.334,1.05,.12,.02,.12,0,0,PI/2)
+ }
+ const numberMap=texture(128,128,c=>{
+  c.fillStyle='#122140';c.fillRect(0,0,128,128)
+  c.beginPath();c.arc(64,64,58,0,TAU);c.fillStyle='#fff4d7';c.fill()
+  c.font='italic 900 106px sans-serif';c.textAlign='center';c.fillStyle='#14223f';c.fillText(String(number),61,103)
+ })
+ const plate=new T.Mesh(new T.CircleGeometry(.253,24),new T.MeshBasicMaterial({map:numberMap}))
+ plate.position.set(0,1.295,1.354);plate.rotation.x=-.19;car.add(plate)
  box(white,0,.83,1.41,.4,.26,.04)
  box(blue,0,.83,1.44,.38,.236,.02)
  box(yellow,-.04,.83,1.46,.06,.24,.02);box(yellow,0,.83,1.46,.38,.058,.02)
@@ -113,6 +133,18 @@ function kart(parent,i){
  ball(yellow,0,1.58,.46,.12,.12,.09)
  round(skin,0,2.35,-.09,1.58,1.56,1.56)
  round(hair,0,2.52,.087,1.69,1.55,1.59)
+ // Overlapping locks, woven hair ribbons and hand-stitched cap bands.
+ const high=[0xffd75a,0x73432a,0x493237,0xef7539][i]
+ for(let j=-5;j<=5;j++){
+  const a=j*.245
+  round(j%3?hair:high,.696*Math.sin(a),2.37+.065*Math.cos(j*2.7),.086+.69*Math.cos(a),.271,.85,.251,0,0,.24*Math.sin(j))
+ }
+ if(i===1||i===3){
+  for(let j=0;j<24;j++){
+   const a=j*TAU/24,r=i===1?.801:.948
+   box(j%2?yellow:white,r*Math.sin(a),i===1?3.04:2.84,r*Math.cos(a),.078,.078,.023,a,0,.785)
+  }
+ }
  for(const s of [-1,1]){
  round(skin,s*.748,2.32,-.12,.24,.37,.22)
  round(black,s*.3,2.32,-.81,.16,.22,.088)
@@ -124,6 +156,11 @@ function kart(parent,i){
  for(const s of [-1,1]){
  for(let j=0;j<6;j++)ball(hair,s*(.63+.055*Math.sin(j*2.7)),2.29-j*.135,.36+j*.071,.41-j*.032,.37,.4-j*.031)
  ball(color,s*.64,1.68,.76,.31,.19,.27)
+ for(const d of [-1,1]){
+  ball(color,s*.64+d*.119,1.72,.88,.205,.157,.119)
+  box(color,s*.64+d*.07,1.57,.855,.08,.23,.053,0,0,d*.28)
+ }
+ ball(yellow,s*.64,1.72,.949,.102,.107,.079)
  }
  }
  if(i===0){
@@ -144,6 +181,7 @@ function kart(parent,i){
  round(white,0,2.92,.17,1.88,1.24,1.8)
  for(let j=0;j<18;j++)ball(white,.88*Math.cos(j*TAU/18),2.65,.88*Math.sin(j*TAU/18)+.16,.33,.32,.34)
  box(color,0,2.59,.98,.69,.32,.1)
+ for(let j=-2;j<=2;j++)box(j%2?red:yellow,j*.119,2.59,1.044,.088,.088,.029,0,0,.785)
  }else{
  round(red,0,3,.06,1.82,1.12,1.78);cyl(red,0,2.78,0,1.89,.33,1.87);cyl(yellow,0,2.76,0,1.9,.05,1.89)
  ball(red,0,3.47,.31,.51,.44,.49)
@@ -155,15 +193,13 @@ function kart(parent,i){
  const flame=new T.Mesh(new T.ConeGeometry(.15,1,6),new T.MeshBasicMaterial({color:0x5ffbff}))
  flame.rotation.x=PI/2;flame.position.set(s*.67,.51,2.1);car.add(flame);flames.push(flame)
  const light=new T.Mesh(new T.BoxGeometry(.37,.16,.036),new T.MeshBasicMaterial({color:0xff2614}))
- light.position.set(s*.51,.85,1.455)
+ light.position.set(s*.51,.85,1.488)
  stops.add(light)
  }
  return {car,flames,stops,slip:0,rollWheels:wheels(car)}
 }
 function city(parent,r,k){
- let seed=127+k
- const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
- const pick=a=>a[Math.floor(rand()*a.length)]
+ const canopy=crowns(parent,texture)
  const {box,cyl,cone,roof,cap,ball,round,origin,add}=batch(parent,true,true)
  const iron=0x21334a,copper=0x367a71,cream=0xffebc3
  const palette=[[0xffdda2,0xf5c789,0xd99570,0xffdfa8,0xf2e5b7],[0xf5bb50,0xe98954,0xffd477,0xd95634,0xeeb671],[0xd68566,0xe3aa54,0xffbc8c,0xdc6746,0xffdf8d],[0xffe6c6,0xe2c688,0xe5bb8f,0xffd580],[0xe2a687,0xffddaa,0xe8c08f,0xdd8851,0xc3cfb2],[0xe2a266,0xe1cfb9,0xa95d46,0xffcf9a]][k]
@@ -176,27 +212,14 @@ function city(parent,r,k){
  }
  let localFrame
  function tree(){
- cyl(0x775140,0,3.55,0,.64,7.1,.64)
- for(const side of [-1,1])box(0x684a37,side*.54,5.81,0,.24,2.77,.25,0,0,-side*.5)
- // Branch forks and a darker, uneven lower canopy.
- for(let j=0;j<4;j++){
-  const a=j*1.57+.63
-  box(0x664a36,Math.sin(a)*.82,5.75,Math.cos(a)*.82,.19,2.77,.2,a,.77)
-  ball(0x34592b,Math.sin(a)*2,6.84,Math.cos(a)*2,2.15,1.79,2.16)
- }
- const g=pick([0x578434,0x669935,0x407444,0x80a945])
- ball(g,0,8.35,0,5.7,5.5,5.7)
- ball(g,-1.7,7.5,1,3.9,3.6,4);ball(0x95b843,1,9.85,1,3.8,3.8,3.8)
- ball(0x74a043,1.77,8.35,-1,3.65,4.24,3.83)
- ball(0x54863b,-.8,7.86,-1.86,3.99,3.91,3.88)
- for(let j=0;j<8;j++){
-  const a=j*2.4+rand()*.45,y=6.9+rand()*3.42
-  const radius=3.24-Math.abs(y-8.6)*.4
-  const size=1.38+rand()*.96
-  ball(y<8?0x416831:pick([0x83a037,0x749534,0x9fb943]),Math.cos(a)*radius,y,Math.sin(a)*radius,size,size*.94,size)
-  const t=a+.31
-  ball(y<8?0x50782c:0x9ab44d,Math.cos(t)*(radius+.4),y+.63,Math.sin(t)*(radius+.4),1.27,1.17,1.33)
- }
+  cyl(0x694534,0,2.77,0,.53,6.12,.53)
+  cyl(0x524134,0,.22,0,.72,.68,.72)
+  for(let j=0;j<6;j++){
+   const a=j*2.4
+   box(j%2?0x735140:0x58402f,Math.sin(a)*.95,5.55+j*.14,Math.cos(a)*.95,.22,3.54,.22,a,.66)
+  }
+  ball(0x3c682e,0,8.35,0,5.3,4.9,5.3)
+  canopy.place(localFrame.x,localFrame.y,localFrame.z)
  }
  function flag(x,y,z){
  cyl(cream,x,y+3,z,.105,6.3,.105)
@@ -213,8 +236,14 @@ function city(parent,r,k){
   horizon.box(0x454451,0,h,0,w,2,d)
  }
  horizon.add()
+ if(k===5){
+  const parks=batch(parent,false,false,matte)
+  distantGroves(r,cityData[k].parks,parks)
+  parks.add()
+ }
  stockholm(k,kit)
- for(const [x,z] of kerbTrees(r,cityData[k].trees)){origin(x,-.3,z);tree()}
+ if(k===0)stureTerrace(kit)
+ for(const [x,z] of kerbTrees(r,cityData[k].trees)){kit.origin(x,-.3,z);tree()}
  function clearKerb(s,x){
    const a=r.street[s]
    if(Math.abs(x)>a[x<0?'left':'right'].x+.75)return false
@@ -237,7 +266,12 @@ function city(parent,r,k){
  }
  for(const {type,s,x} of r.blocks){
   const side=Math.sign(x)
-  if(type==='bench'||type==='planter'||type==='cycle'){
+  if(type==='cafe'){
+   place(s,x);cafe(kit,Math.floor(s/48))
+  }else if(type==='crowd'){
+   place(s,x)
+   for(let j=-1;j<=1;j++)spectator(kit,Math.floor(s/48)+j,0,j*1.22,side)
+  }else if(type==='bench'||type==='planter'||type==='cycle'){
    place(s,x);furniture(type,side,kit)
   }else if(type==='tree'){
    place(s,x);tree()
@@ -251,6 +285,7 @@ function city(parent,r,k){
    if(s%70===0&&side<0&&!r.street[s].quay)flag(0,.71,0)
   }
  }
+ canopy.finish()
  // Cast-iron manhole covers and inset street drains.
  for(let s=24;s<r.len-8;s+=93){
   const a=r.street[s]
@@ -271,7 +306,7 @@ function city(parent,r,k){
  layer.userData.ownGeometry=true
  const stamp=new T.Object3D()
  contacts.forEach(({type,s,x},i)=>{
-  const p=point(r,s,x),width=type==='lamp'?1.6:type==='tree'?3.4:type==='parked'?4.7:2.1
+  const p=point(r,s,x),width=type==='lamp'?1.6:type==='tree'?3.4:type==='parked'?4.7:type==='cafe'?3.6:2.1
   stamp.position.set(p.x,p.y+(r.street[s].junction!==undefined ? .038 : .17),p.z)
   stamp.rotation.set(p.slope-PI/2,-p.h,0,'YXZ')
   stamp.scale.set(width,type==='parked'?7.7:type==='lamp'?width:4.1,1)
@@ -310,7 +345,8 @@ function city(parent,r,k){
   place(i)
   for(const s of [-1,1]){
    box(iron,s*7.7,8.32,0,15.46,.04,.04,0,0,.049*s)
-   if(clearKerb(i,s*9.5))cyl(iron,s*9.5,4.3,0,.087,8.6,.087)
+   const pole=s*(r.street[i].width+2.18)
+   if(clearKerb(i,pole))cyl(iron,pole,4.3,0,.087,8.6,.087)
   }
   cone(iron,0,7.88,0,1.24,.31,1.24)
   cyl(0xfff1b6,0,7.71,0,1.05,.14,1.05)
@@ -337,7 +373,7 @@ export function scene(canvas,r,me){
  const dome=sky(root,direction),ripples=foundations(root,r.track,texture)
  streetscape(root,road,r.track,texture);city(root,road,r.track)
  renderer.shadowMap.needsUpdate=true
- const cars=r.players.map(p=>kart(root,p.look))
+ const cars=r.players.map(p=>kart(root,p.look,p.i+1))
  const police=policeCar(root,batch,vehicleShade,sign)
  const mirror=new T.PerspectiveCamera(29,3.5,.16,110)
  const mirrorBox=document.getElementById('mirror')
@@ -350,24 +386,23 @@ export function scene(canvas,r,me){
  const particles=Array.from({length:36},()=>{
  const m=new T.Mesh(new T.OctahedronGeometry(.11),new T.MeshBasicMaterial({color:yellow}));root.add(m);m.visible=false;return m
  })
- let index=0,aspect,dim='',quality=1,frames=0,slow=0
+ const pixelRatio=resolution()
+ let index=0,aspect,dim=''
  const dest=new T.Vector3(),behind=new T.Vector3()
  function draw(players,dt,now,patrol,time=0){
- if(dt>0&&dt<.24&&frames++>=15){
-  slow=slow*.94+dt*.06
-  if(slow>.035&&quality>.59){quality*=.83;slow=0;dim=''}
- }
- const size=innerWidth+'x'+innerHeight
+ const ratio=pixelRatio(innerWidth,innerHeight,devicePixelRatio,dt)
+ const size=innerWidth+'x'+innerHeight+'@'+ratio
  if(size!==dim){
  mirrorRect=null;dim=size;aspect=innerWidth/innerHeight
- renderer.setPixelRatio(quality*Math.min(1.6,devicePixelRatio,Math.sqrt(1370000/(innerWidth*innerHeight))))
+ renderer.setPixelRatio(ratio)
  renderer.setSize(innerWidth,innerHeight,false)
  camera.aspect=aspect
  }
  if(ripples)ripples.offset.set(now*.000026,now*.000009)
  const self=players[me]
  const close=r.track===1?Math.max(0,Math.min(1,((self.s+road.len)%road.len-750)/32,(1158-(self.s+road.len)%road.len)/32)):0
- const follow=Math.max(-7.3,Math.min(7.3,self.x))*(1-.84*close)
+ const limit=Math.max(7.3,streetAt(road,self.s).width)
+ const follow=clamp(self.x,-limit,limit)*(1-.84*close)
  const at=point(road,self.s,follow)
  // Look along the exit, with a damped view independent of the kart's tail.
  const reset=prevS===undefined||Math.abs(self.s-prevS)>16

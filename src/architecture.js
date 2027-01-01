@@ -111,15 +111,15 @@ export function facades(parent,k,palette,texture){
  tiles.anisotropy=4
  return tiles
 }
-function groundTexture(texture,surface){
+export function groundTexture(texture,surface){
  let seed=395
  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
  const tex=texture(512,512,c=>{
-  c.fillStyle=surface===0?'#565860':'#636268';c.fillRect(0,0,512,512)
+  c.fillStyle=surface===0?'#565860':surface===3?'#a29e96':'#636268';c.fillRect(0,0,512,512)
   if(surface>0){
    const w=surface===1?32:64,h=surface===1?16:64
    for(let j=0;j<512/h;j++)for(let i=-1;i<512/w;i++){
-    const a=surface===1?112+Math.floor(rand()*37):170+Math.floor(rand()*15)
+    const a=surface===1?112+Math.floor(rand()*37):surface===3?171+Math.floor(rand()*11):170+Math.floor(rand()*15)
     const x=i*w+(j%2)*w*.5,y=j*h
     c.fillStyle='rgb('+a+','+(a-3)+','+(a-8)+')'
     c.beginPath();c.roundRect(x,y,w-1,h-1,surface===1?3:1.5);c.fill()
@@ -151,7 +151,7 @@ function groundTexture(texture,surface){
   const image=c.getImageData(0,0,512,512)
   const pixels=image.data
   for(let i=0;i<pixels.length;i+=4){
-   const grain=(rand()+rand()-1)*(surface?28:41)
+   const grain=(rand()+rand()-1)*(surface?36:55)
    for(let channel=0;channel<3;channel++)pixels[i+channel]+=grain
   }
   c.putImageData(image,0,0)
@@ -168,7 +168,9 @@ export function streetscape(parent,r,k,texture){
   const vert=(offset,x,level=y)=>{
    const a=r.samples[(i+offset+r.len)%r.len]
    xyz.push(a.x+x*Math.cos(a.h),a.y+level,a.z+x*Math.sin(a.h))
-   uv.push(x/5,(i+offset)/5);rgb.push(c.r,c.g,c.b)
+   // Soften the foot of the kerb and the outer edge of the pavement.
+   const fade=layer===2?(Math.abs(x)>r.street[(i+offset)%r.len].width+.1?.7:.97):1
+   uv.push(x/5,(i+offset)/5);rgb.push(c.r*fade,c.g*fade,c.b*fade)
   }
   vert(0,x1);vert(0,x2,top);vert(1,z1);vert(1,z1);vert(0,x2,top);vert(1,z2,top)
  }
@@ -177,6 +179,7 @@ export function streetscape(parent,r,k,texture){
   const paving=a.narrow||a.kind==="pedestrian"||k===1&&i>535&&i<611
   const hasCrossing=r.junctions.some(n=>i>=n-12&&i<n-9)
   const intersect=a.junction!==undefined
+  const lanes=w>=8.25&&a.lanes<3?4:a.lanes
   strip(i,-w,w,0xffffff,0,paving?1:0,-b.width,b.width)
   if(i<2){
    // A flush painted grid marks the finish without an overhead gantry.
@@ -184,7 +187,7 @@ export function streetscape(parent,r,k,texture){
    for(let j=-Math.floor(w);j<Math.floor(w);j++)strip(i,j*size,(j+1)*size,(i+j)%2?0xf9f3dc:0x282932,.024)
   }else if(hasCrossing){
    for(let x=-Math.floor(w)+.4;x<w-.7;x+=1.03)strip(i,x,x+.55,0xf5f2dd,.022)
-  }else if(!intersect&&!paving&&(a.lanes!==1||w>5.3)&&a.lanes!==3&&i%7<3)strip(i,-.074,.074,0xf4efd4,.021)
+  }else if(!intersect&&!paving&&(a.lanes!==1||w>5.3)&&lanes!==3&&i%7<3)strip(i,-.074,.074,0xf4efd4,.021)
   for(const side of [-1,1]){
    const x=side*w,xx=side*b.width
    const edge=a.pavement[side<0?'left':'right']
@@ -210,9 +213,9 @@ export function streetscape(parent,r,k,texture){
     strip(i,x-side*offset,x-side*(offset+.032),0x212433,.023,3,xx-side*offset,xx-side*(offset+.032))
    }
    strip(i,x-side*.07,x+side*.21,i%2?0xcac0ad:0xb9b09f,.13,3,xx-side*.07,xx+side*.21)
-   if(i>2&&!intersect&&!paving&&!hasCrossing&&i%7<3&&a.lanes>=3){
-    const t=a.lanes===3?w/3:w/2
-    const nextT=b.width/(a.lanes===3?3:2)
+   if(i>2&&!intersect&&!paving&&!hasCrossing&&i%7<3&&lanes>=3){
+    const t=lanes===3?w/3:w/2
+    const nextT=b.width/(lanes===3?3:2)
     strip(i,side*(t-.073),side*(t+.073),0xe9e5d7,.021,3,side*(nextT-.073),side*(nextT+.073))
    }
    if(side<0&&k===3&&i<758)for(const d of [3.18,4.62]){
@@ -221,7 +224,32 @@ export function streetscape(parent,r,k,texture){
    }
   }
  }
+ // Direction arrows laid flat along the actual slope before major turns.
+ // Use the existing road paint mesh so guides cost no extra draw calls.
+ for(let s=32;s<r.len-33;s++){
+  const bend=r.samples[s+23].curve
+  const a=r.street[s]
+  if(Math.abs(bend)<.044||a.width<5||a.narrow||a.tunnel||a.kind==='pedestrian'||a.junction!==undefined)continue
+  if(r.junctions.some(n=>Math.abs(s+10-n)<6))continue
+  const x=a.width*(a.lanes===3?.65:a.width>8.25?.26:.48)
+  const turn=Math.sign(bend)
+  strip(s,x-.14,x+.14,0xe9e5d6,.028)
+  strip(s+1,x-.14,x+.14,0xe9e5d6,.028)
+  strip(s+2,x-.14,x+.14,0xe9e5d6,.028,3,x+turn*.75-.21,x+turn*.75+.21)
+  strip(s+3,x+turn*.75-.62,x+turn*.75+.62,0xe9e5d6,.028,3,x+turn*1.5,x+turn*1.5)
+  s+=56
+ }
  const materials=Array.from({length:4},(_,i)=>new T.MeshLambertMaterial({map:i<3?groundTexture(texture,i):null,vertexColors:true,side:T.DoubleSide}))
+ // Finer aggregate and a faint blue-grey sheen at grazing angles.
+ materials[0].onBeforeCompile=shader=>{
+  shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+   #include <map_fragment>
+   vec3 grains=texture2D(map,vMapUv*3.23).rgb;
+   diffuseColor.rgb*=clamp(.65+grains*3.5,.75,1.3);
+   float sheen=pow(1.-abs(normalize(vViewPosition).y),5.);
+   diffuseColor.rgb+=sheen*vec3(.019,.028,.041);
+  `)
+ }
  layers.forEach(({xyz,uv,rgb},key)=>{
   if(!xyz.length)return
   const geo=new T.BufferGeometry()

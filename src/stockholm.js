@@ -1,3 +1,4 @@
+import {bridgeDeck} from './streets.js'
 // Geographic positions are in metres in the projected city map.
 export const districts=[
  [[0,'Birger Jarlsgatan'],[87,'Stureplan'],[194,'Sturegatan'],[256,'Humlegården'],[314,'Humlegårdsgatan'],[554,'Östermalmstorg'],[616,'Nybrogatan'],[899,'Ingmar Bergmans gata'],[982,'Birger Jarlsgatan']],
@@ -289,11 +290,11 @@ export function stockholm(k,{box,ball,cyl,cone,cap,roof,origin,place,sign,flag,t
   for(const [start,end] of [[0,895],[3351,4303],[7445,7577]]){
    for(let i=start;i<end;i+=4){
     place(i,0,0,true)
-    box(stone,0,-1.07,0,17.65,1.94,4.48)
+    box(stone,0,-1.07,0,bridgeDeck.edge*2+.05,1.94,4.48)
     if(i%40<4)for(const d of [-1,1]){
-     cyl(steel,d*8.6,4.4,0,.15,9,.15)
-     box(steel,d*7.1,8.9,0,3,.18,.18)
-     box(cream,d*6,8.8,0,1.4,.15,.57)
+     cyl(steel,d*bridgeDeck.lamp,4.4,0,.15,9,.15)
+     box(steel,d*(bridgeDeck.lamp-1.5),8.9,0,3,.18,.18)
+     box(cream,d*(bridgeDeck.lamp-2.6),8.8,0,1.4,.15,.57)
     }
    }
   }
@@ -325,7 +326,7 @@ export function stockholm(k,{box,ball,cyl,cone,cap,roof,origin,place,sign,flag,t
   for(let s=20;s<766;s+=32){
    const deck=place(s)
    for(const side of [-1,1])cyl(stone,side*5,-deck.y/2-1.6,0,2.8,deck.y+1,2.8)
-   box(stone,0,-2.36,0,15,1.11,4.4)
+   box(stone,0,-2.36,0,19.5,1.11,4.4)
   }
   for(const [start,end] of [[3814,4008],[4008,4186]]){
    const arch=t=>1.3+4*t*(1-t)*(start===3814?19:8)
@@ -350,7 +351,20 @@ export function stockholm(k,{box,ball,cyl,cone,cap,roof,origin,place,sign,flag,t
    for(const d of [-1,1]){
     box(0x89817e,d*6.35,3,0,.81,7,3)
     box(0xffc454,d*5.87,1.2,0,.14,.27,3)
-    if(i%8===7)box(white,d*4,6.45,0,.55,.13,2.2)
+    box(0x485561,d*5.87,.42,0,.16,.75,3)
+    box(0x536573,d*5.87,5.77,0,.15,.25,3)
+    if(i%8===7){
+     box(0x526372,d*4,6.49,0,.86,.15,2.69)
+     box(white,d*4,6.37,0,.59,.13,2.27)
+     box(0x536573,d*5.85,3.54,0,.2,5.98,.17)
+     box(0xb7c7ce,d*5.54,6.13,0,1.42,.14,.18,0,0,d*.64)
+     box(0xfaf0bc,d*5.74,1.25,0,.11,.44,.28)
+     if(i%32===7){
+      box(0x194331,d*5.69,3.47,0,.21,.76,1.42)
+      box(white,d*5.57,3.47,0,.04,.11,.93)
+      for(const q of [-1,1])box(white,d*5.57,3.47+q*.12,-.32,.05,.097,.44,0,q*.61)
+     }
+    }
    }
   }
  }

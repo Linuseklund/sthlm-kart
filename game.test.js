@@ -8,6 +8,7 @@ import {streetAt} from './src/streets.js'
 import {kerbTrees} from './src/furniture.js'
 import {Group} from 'three'
 import {wheels} from './src/wheels.js'
+import {resolution} from './src/resolution.js'
 import {cityData,points} from './src/cartography.js'
 import {Scene,Vector3} from 'three'
 import {daylight} from './src/light.js'
@@ -494,7 +495,7 @@ test('Broader courses fit between the original walls with clear bridge and finis
   }
   assert.equal(r.blocks.filter(b=>b.s===0&&b.type==='post').length,2)
   assert.ok(r.finishOffset>=r.street[0].width+1)
-  if(r.street[0].bridge)assert.ok(r.finishOffset+.1<8.8)
+  if(r.street[0].bridge)assert.ok(r.finishOffset+.1<r.street[0].pavement.left)
  }
 })
 test('Trees clear the racing surface and furniture is supported by pavement',()=>{
@@ -530,4 +531,47 @@ test('All four kart wheels roll while only the front pair steer',()=>{
   const straight=rolling.slice(start,end).every((n,j)=>n===matrices[start+j])
   assert.equal(straight,i%2===1)
  }
+})
+test('All circuits offer more space to overtake and the Slussen tunnel clears the bridge deck',()=>{
+ const previous=[11.57,10.51,11.81,12.67,12.31,12.93]
+ for(const r of roads){
+  const mean=r.street.reduce((total,a)=>total+2*a.width,0)/r.len
+  assert.ok(mean>previous[r.k]+1.5,r.name)
+  for(const a of r.street)if(a.tunnel){
+   assert.ok(!a.bridge&&a.width<=5)
+   assert.ok(a.pavement.right<=5.95&&a.pavement.left<=5.95)
+  }
+ }
+ for(const s of [380,3950]){
+  const a=roads[5].street[s]
+  assert.ok(a.bridge&&a.width>9&&a.right.x>a.width+1)
+ }
+})
+test('Parked cars clear both sides of hairpins and parasol overhang is driveable',()=>{
+ for(const r of roads)for(const {type,s,x,w,d} of r.blocks){
+  if(type==='cafe'){
+   const a=r.street[s]
+   assert.ok(a[x<0?'left':'right'].x>a.width+.5)
+  }
+  if(type!=='parked')continue
+  const p=r.samples[s],c=Math.cos(p.h),sn=Math.sin(p.h)
+  for(let i=0;i<r.len;i++){
+   const q=r.samples[i]
+   if(Math.abs(q.y-p.y)>4)continue
+   const dx=q.x-p.x,dz=q.z-p.z
+   const across=Math.abs(c*dx+sn*dz-x),along=Math.abs(c*dz-sn*dx)
+   if(along<=d/2)assert.ok(across>=r.street[i].width+w/2)
+  }
+ }
+})
+test('Adaptive mobile resolution falls on slow frames, recovers and limits pixel count',()=>{
+ const ratio=resolution()
+ let v=ratio(844,390,3,1/60)
+ assert.ok(v<=1.75)
+ for(let i=0;i<100;i++)v=ratio(844,390,3,1/19)
+ assert.ok(v<1.6)
+ for(let i=0;i<1700;i++)v=ratio(844,390,3,1/60)
+ assert.equal(v,2)
+ assert.equal(ratio(844,390,3,.6),2)
+ assert.ok(3840*2160*ratio(3840,2160,2,.016)**2<=1620001)
 })

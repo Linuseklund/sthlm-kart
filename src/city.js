@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {cityData,points} from './cartography.js'
-import {facades} from './architecture.js'
+import {facades,groundTexture} from './architecture.js'
 
 // Partition the extrusions, including courtyards, into batches that can be
 // culled independently. Coordinates are shared with the atlas and collision data.
@@ -37,9 +37,16 @@ function surface(parent,material,cast=false){
 }
 export function foundations(root,k,texture){
  const data=cityData[k],material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
+ // Extend the granite paving out to the actual buildings and across
+ // the squares. Use a single world-space scale for the side streets too.
+ const stone=new T.MeshLambertMaterial({map:groundTexture(texture,3),side:T.DoubleSide})
+ stone.map.anisotropy=1
+ const paving=surface(root,stone)
  const ground=surface(root,material)
- ground.quad([-5000,-.34,-4000],[-5000,-.34,4000],[5000,-.34,4000],[5000,-.34,-4000],0xb4a995)
- for(const rings of data.plazas)ground.top(rings,-.16,0xaaa49e)
+ const corners=[[-5000,-4000],[-5000,4000],[5000,4000],[5000,-4000]]
+ paving.quad(...corners.map(([x,z])=>[x,-.34,z,x/5,z/5]),0xffffff)
+ for(const rings of data.plazas)paving.top(rings,-.16,0xffffff,true)
+ paving.finish()
  for(const rings of data.parks)ground.top(rings,-.27,0x71a348)
  for(const [width,bridge,row] of data.streets){
   const path=points(row)
@@ -57,7 +64,7 @@ export function foundations(root,k,texture){
  let seed=341
  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
  const map=texture(256,256,c=>{
-  c.fillStyle='#378caa';c.fillRect(0,0,256,256)
+  c.fillStyle='#226582';c.fillRect(0,0,256,256)
   for(let i=0;i<800;i++){
    c.fillStyle=rand()<.5?'#064d7626':'#b8e3f331'
    c.fillRect(rand()*256,rand()*256,1+rand()*19,1+rand())
@@ -74,7 +81,7 @@ export function foundations(root,k,texture){
    float ripples=sin(waterUV.y*45.+sin(waterUV.x*8.))*.5+
                  sin(waterUV.y*97.+waterUV.x*12.+sin(waterUV.x*17.))*.5;
    float sparkle=smoothstep(.72,1.,ripples)*(1.-smoothstep(20.,95.,length(vViewPosition)));
-   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.31,.67,.91),.54*farSky)+(.018*ripples+sparkle*.36)*(1.-smoothstep(25.,83.,length(vViewPosition)));
+   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.32,.68,.94),.7*farSky)+(.043*ripples+sparkle*.52)*(1.-smoothstep(40.,115.,length(vViewPosition)));
   `)
  }
  const water=surface(root,lake)
