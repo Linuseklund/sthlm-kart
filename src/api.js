@@ -1,4 +1,4 @@
-import {event,commit} from './realtime.js'
+import {event,commit,raceProtocol} from './realtime.js'
 import {inputMask} from './session.js'
 import {dispatch} from './pursuit.js'
 import {driver,roads,advance,deadline,clamp,tick} from './physics.js'
@@ -27,7 +27,7 @@ const json=(data,status=200)=>Response.json(data,{status,headers:{'cache-control
 const fail=(msg,status=400)=>json({error:msg},status)
 const expiry=3600000
 function add(r,q,now){
- r.players.push({...driver(q.name.trim(),q.look,r.players.length),token:crypto.randomUUID(),last:now,protocol:q.protocol===2?2:1})
+ r.players.push({...driver(q.name.trim(),q.look,r.players.length),token:crypto.randomUUID(),last:now,protocol:q.protocol===raceProtocol?raceProtocol:1})
 }
 function view(r,i,now,login=false){
  return json({...r,events:undefined,now,me:i,key:login?r.players[i].token:undefined,players:r.players.map(({token,last,serial,session,lastFrame,...p})=>p)})
@@ -88,7 +88,7 @@ export async function api(req,db){
   return fail('Försök skapa rummet igen.',503)
  }
  if(!validCode(q.code))return fail('Rumskoden ska ha fem tecken.')
- if(kind==='sync'&&q.protocol===2&&q.live===true){
+ if(kind==='sync'&&q.protocol===raceProtocol&&q.live===true){
   const response=await drive(db,q)
   if(response)return response
  }
@@ -112,7 +112,7 @@ export async function api(req,db){
   const i=login?r.players.length-1:r.players.findIndex(p=>p.token===q.key)
   if(i<0||r.players[i].left)return fail('Du är inte kvar i rummet.',403)
   const p=r.players[i]
-  if(r.stage==='lobby'&&kind==='sync')p.protocol=q.protocol===2?2:1
+  if(r.stage==='lobby'&&kind==='sync')p.protocol=q.protocol===raceProtocol?raceProtocol:1
   if(r.stage==='race'&&r.live){
    if(q.round===r.round&&kind==='sync')r.events.push(event({...q,me:i},now))
    commit(r,now)
@@ -153,7 +153,7 @@ export async function api(req,db){
    }
    const players=r.players.filter(a=>!a.left&&now-a.last<30000).map((a,j)=>({...driver(a.name,a.look,j),last:a.last,token:a.token,protocol:a.protocol}))
    const me=players.findIndex(a=>a.token===p.token)
-   Object.assign(r,{live:kind==='start'&&players.every(p=>p.protocol===2),events:[],patrol:dispatch(crypto.getRandomValues(new Uint32Array(1))[0]),stage:kind==='again'?'lobby':'race',players,host:me,t:-4,start:now+4000,round:r.round+1})
+   Object.assign(r,{live:kind==='start'&&players.every(p=>p.protocol===raceProtocol),events:[],patrol:dispatch(crypto.getRandomValues(new Uint32Array(1))[0]),stage:kind==='again'?'lobby':'race',players,host:me,t:-4,start:now+4000,round:r.round+1})
   }
   // Spectators and lobby members only need an occasional heartbeat.
   if(kind==='sync'&&r.stage!=='race'&&now-row.stamp<5000){

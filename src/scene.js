@@ -467,7 +467,8 @@ export function scene(canvas,r,me){
  car.visible=!p.left&&(!p.time||p.i===me)&&(p.i===me||(!blocksView&&car.position.distanceTo(camera.position)>2.49))
  const tail=p.drift?(p.driftSide||Math.sign(p.steer))*(p.counter?.12:.42):0
  state.slip+=(tail-state.slip)*mix(p.counter?18:11)
- const spin=((p.impactDuration||.72)-p.crash)*3*Math.sign(p.x)
+ const spin=p.rebound!=null?-.31*Math.sign(p.x)*Math.sin(Math.PI*p.crash/p.impactDuration):
+  ((p.impactDuration||.72)-p.crash)*3*Math.sign(p.x)
  const yaw=p.crash?spin:clamp((p.heading||0)+state.slip+.08*p.steer-.007*p.slide,-.84,.84)
  car.rotation.set(q.slope,-q.h-yaw,0,'YXZ')
  car.userData.shade(direction,q,yaw,p.crash&&p.damage==='water')

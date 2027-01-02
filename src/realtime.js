@@ -1,10 +1,15 @@
 import {advance,clamp,tick,deadline} from './physics.js'
 import {inputMask} from './session.js'
 
+// Peers that predict each other's inputs must agree on the handling model.
+export const raceProtocol=3
+
 // All participants use the same fixed-step clock. The server commits a
 // little behind it, so taps arriving over mobile data keep their original
 // place in a curve. The local view runs at the current tick, never behind.
-const grace=1.2
+// One request at a time: an input can wait a full round trip for a
+// response plus the next uplink (1.35 s on a 900 ms connection).
+export const inputGrace=1.5
 export const frameAt=seconds=>Math.max(0,Math.floor(seconds/tick+1e-6))
 export function appendInput(p,frame,value){
  const list=p.queued??=[]
@@ -34,7 +39,7 @@ export function commit(r,now){
   if(received-p.last>2000)appendInput(p,frameAt((p.last+2000-r.start)/1000),0)
   p.last=Math.max(received,p.last)
   const high=frameAt((received-r.start)/1000+.1)
-  const low=Math.max(frameAt(r.t),high-Math.round((grace+.1)/tick))
+  const low=Math.max(frameAt(r.t),high-Math.round((inputGrace+.1)/tick))
   if(session!==p.session){p.session=session;p.serial=0}
   for(const [at,value,seq] of changes){
    if(session!=null&&seq!=null){
@@ -50,10 +55,10 @@ export function commit(r,now){
  }
  r.events=[]
  for(const p of r.players){
-  if(now-p.last>2000+grace*1000)appendInput(p,frameAt((p.last+2000-r.start)/1000),0)
+  if(now-p.last>2000+inputGrace*1000)appendInput(p,frameAt((p.last+2000-r.start)/1000),0)
   if(!p.time&&now-p.last>=30000)p.left=true
  }
- const until=elapsed-grace
+ const until=elapsed-inputGrace
  advance(r,Math.min(until,Math.max(0,r.t)+4))
  if(until-r.t>4)r.t=Math.min(until,deadline(r))
  if(r.players.every(p=>p.left||p.time)||until>=deadline(r))r.stage='done'

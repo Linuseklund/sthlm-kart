@@ -70,7 +70,7 @@ export function point(road,s,side=0){
  const a=road.samples[i],b=road.samples[(i+1)%road.len],h=a.h+angleDiff(b.h,a.h)*f
  return {x:a.x+(b.x-a.x)*f+side*Math.cos(h),z:a.z+(b.z-a.z)*f+side*Math.sin(h),y:a.y+(b.y-a.y)*f,h,slope:a.slope,turn:a.turn}
 }
-export const driver=(name,look,i,bot=false)=>({name,look,bot,i,s:-3-4*Math.floor(i/2),x:i%2?2:-2,v:0,dx:0,heading:0,steer:0,driftSide:0,counter:0,straight:0,charge:0,boost:0,drift:false,time:0,input:0,hit:0,crash:0,stunned:0,off:0,slide:0,damage:'',accidents:0})
+export const driver=(name,look,i,bot=false)=>({name,look,bot,i,s:-3-4*Math.floor(i/2),x:i%2?2:-2,v:0,dx:0,heading:0,steer:0,throttle:0,driftSide:0,counter:0,straight:0,charge:0,boost:0,drift:false,time:0,input:0,hit:0,crash:0,stunned:0,off:0,slide:0,damage:'',accidents:0,rebound:null})
 export const ranking=ps=>[...ps].sort((a,b)=>{
  if(a.time||b.time)return (a.time||Infinity)-(b.time||Infinity)
  return Number(!!a.left)-Number(!!b.left)||b.s-a.s
@@ -78,28 +78,79 @@ export const ranking=ps=>[...ps].sort((a,b)=>{
 const roadLimit=k=>Math.max(360,roads[k].len*roads[k].laps/15)
 export const deadline=r=>Math.min(roadLimit(r.track),...r.players.filter(p=>p.time).map(p=>p.time+(r.track===5?75:45)))
 function finish(p,line,time){
- p.time=time;p.s=line;p.v=p.dx=p.heading=p.slide=p.boost=p.charge=p.counter=p.straight=p.driftSide=0;p.drift=false
+ p.time=time;p.s=line;p.rebound=null;p.crash=0;p.v=p.dx=p.heading=p.slide=p.boost=p.charge=p.counter=p.straight=p.driftSide=0;p.drift=false
 }
-function collision(p,road){
+function collision(p,road,previous=p.s){
  if(p.time||p.left||p.crash)return
  const surface=streetAt(road,p.s)
  const side=Math.sign(p.x),edge=side>0?surface.right:surface.left
  if(Math.abs(p.x)<edge.x)return
- p.x=side*edge.x
+ // A frontal hit against a building corner must stay on the approach
+ // side. Clamping to the new cross-section would teleport the kart.
+ const frontal=previous!==p.s&&edge.kind!=='water'
+ if(frontal)p.s=previous
+ else p.x=side*edge.x
  p.damage=edge.kind
- p.crash=(edge.kind==='water'?1.32:edge.kind==='out'?.92:.72)+clamp((p.v-20)/31,0,1)*.92
- p.impactDuration=p.crash
+ const speed=p.v,impact=clamp((speed-12)/39,0,1)
  p.accidents=(p.accidents||0)+1
- p.dx=p.v=p.heading=p.driftSide=p.counter=p.straight=p.boost=p.charge=p.slide=0
- p.drift=false;p.hit=.35
+ p.heading=p.driftSide=p.counter=p.straight=p.boost=p.charge=p.slide=p.throttle=0
+ p.drift=false;p.hit=.35;p.off=0;p.steer=0
+ if(edge.kind==='water'){
+  p.crash=1.32+impact*.92
+  p.v=p.dx=0
+ }else{
+  // Resolve the normal part of the impact towards the driving surface.
+  // A glancing scrape keeps more forward momentum than a hard hit.
+  const strike=frontal?1:clamp(Math.abs(p.dx)/16,0,1)
+  const inset=1.75+1.4*strike+1.25*impact
+  p.v=speed*(.46-.25*strike-.17*impact)
+  let destination=Math.max(0,Math.min(surface.width*.64,edge.x-inset))
+  const key=side>0?'right':'left'
+  for(let offset=0;offset<=Math.ceil(p.v*.53);offset++){
+   const ahead=streetAt(road,p.s+offset)
+   destination=Math.min(destination,.64*ahead.width,.64*ahead[key].x)
+  }
+  const travel=Math.abs(p.x)-destination
+  p.crash=clamp(.17+travel*.031,.2,.53)
+  p.rebound=side*destination
+  p.dx=-side*2*travel/p.crash
+ }
+ p.impactDuration=p.crash
 }
-export function approaching(road,s,v){
+
+// The inward impulse loses speed as the tyres grip. Use the remaining
+// time to integrate a quadratic trajectory exactly, without a respawn.
+function rebound(p,road,dt){
+ const side=Math.sign(p.x),remain=p.crash
+ const t=Math.max(0,remain-dt)/remain
+ const next=p.rebound+(p.x-p.rebound)*t*t
+ p.dx=(next-p.x)/dt
+ p.x=next
+ // Don't advance through an obstruction while the kart is sliding off it.
+ const distance=p.v*dt
+ const edge=streetAt(road,p.s+distance)[side>0?'right':'left']
+ if(Math.abs(p.x)<edge.x)p.s+=distance
+ p.crash=Math.max(0,remain-dt)
+ p.braking=!!(p.input&2)
+ p.v=Math.max(0,p.v-dt*(p.braking?39:4))
+ if(!p.crash){p.rebound=null;p.dx=0}
+}
+
+// Throttle opening builds for just over a second. A rolling kart already
+// has revs, so feeding in gas after a corner doesn't repeat a standing start.
+function engine(p,gas,dt){
+ p.throttle=clamp((p.throttle||0)+(gas?dt/1.18:-dt*4),0,1)
+ const u=p.throttle
+ const torque=5.5+(18.4-5.5)*Math.max(u*u*(3-2*u),Math.min(p.v/24,1))
+ return torque-.31*Math.max(0,p.v-17)
+}
+export function approaching(road,s,v,grip=33){
  let speed=61,dir=0,dist=0,entry=61
  const start=Math.floor(mod(s,road.len))
  for(let d=3;d<Math.max(28,v*2.15);d++){
   const turn=road.samples[(start+d)%road.len].curve
   if(Math.abs(turn)<.009)continue
-  const corner=Math.sqrt(33/Math.abs(turn))
+  const corner=Math.sqrt(grip/Math.abs(turn))
   const safe=Math.sqrt(corner*corner+2*17*(d-3))
   if(safe<speed){speed=safe;dir=Math.sign(turn);dist=d;entry=corner}
  }
@@ -110,7 +161,7 @@ export const driftReady=.54
 function drift(p,dt,steer,powered,turn,soon){
  // Commit to one direction. A short countersteer tucks the tail back in.
  const canSlide=powered&&!p.bot&&!p.boost
- if(!p.drift&&canSlide&&p.v>16&&p.v<40&&Math.abs(steer)>.68&&Math.abs(p.steer)>.66&&steer*p.steer>0&&
+ if(!p.drift&&canSlide&&p.v>16&&Math.abs(steer)>.55&&Math.abs(p.steer)>.65*Math.abs(steer)&&steer*p.steer>0&&
     (steer*turn>.014||steer*soon>.022)){
   p.drift=true;p.driftSide=Math.sign(steer)
   p.slide*=.56
@@ -129,13 +180,21 @@ function drift(p,dt,steer,powered,turn,soon){
 // alignment helps on touch screens, but most of the turn is up to the driver.
 function steerKart(p,dt,turn,sidewalk,gas,alley){
  const speed=p.v
- const grip=sidewalk?17:p.drift?69:gas?32:39
+ // More steering lock and lateral grip when the driver actually turns.
+ // Keep corrections on straights small and allow overspeed to run wide.
+ const effort=Math.abs(p.steer)
+ const bite=effort*(.32+.68*clamp((50-speed)/10,0,1))
+ const bend=clamp((Math.abs(turn)-.012)/.05,0,1)
+ const grip=sidewalk?24:p.drift?69+49*bite:(gas?32:39)+39*bite
  const demand=turn*speed*speed
  const skid=Math.max(0,Math.abs(demand)-grip)
  const correcting=p.counter>0
  const assist=alley?.96:.38+.36*clamp(1-speed/24,0,1)
  const rate=turn*speed
- const lock=Math.min(1.86,speed*.18)
+ // Avoid cutting the inside on a slow hairpin while allowing quick
+ // turns from walking pace and full lock through a fast drift.
+ const cornerLock=1.47+1.34*clamp((speed-18)/11,0,1)
+ const lock=Math.min(1.86+(cornerLock-1.86)*bend,speed*.3)
  const command=p.steer*lock*(alley?.17:p.drift?.94:1)
  const capacity=grip/Math.max(1,speed)
  const yawRate=clamp(command+assist*rate,-capacity,capacity)
@@ -156,6 +215,13 @@ export function step(r,dt){
   if(p.time||p.left)continue
   p.hit=Math.max(0,p.hit-dt)
   p.stunned=Math.max(0,(p.stunned||0)-dt)
+  while(p.queued?.length&&p.queued[0][0]<=r.t)p.input=p.queued.shift()[1]
+  if(p.crash>0&&p.rebound!=null){
+   const distance=p.v*dt
+   rebound(p,road,dt)
+   if(p.s>=line)finish(p,line,r.t-dt*clamp((p.s-line)/Math.max(1e-8,distance),0,1))
+   continue
+  }
   if(p.crash>0){
    p.crash=Math.max(0,p.crash-dt)
    if(!p.crash){
@@ -167,11 +233,10 @@ export function step(r,dt){
   const {curve:turn,slope}=road.samples[index]
   const soon=road.samples[(index+6)%road.len].curve
   const surface=streetAt(road,p.s)
-  while(p.queued?.length&&p.queued[0][0]<=r.t)p.input=p.queued.shift()[1]
   let gas=p.input&1,brake=p.input&2,steer=steering(p.input)
   if(p.bot){
    const target=clamp(1.65*Math.sin(p.s/32+p.i*3)+turn*9,-surface.width*.52,surface.width*.52)
-   const limit=Math.min(34+p.i*3.12+Math.sin(r.t+p.i),approaching(road,p.s,p.v).speed*.93)
+   const limit=Math.min(34+p.i*3.12+Math.sin(r.t+p.i),approaching(road,p.s,p.v,51).speed*.93)
    steer=clamp((target-p.x)*.32-p.dx*.095+(.65*turn+.35*soon)*p.v*.36,-1,1)
    gas=p.v<limit; brake=p.v>limit+4
   }
@@ -179,7 +244,7 @@ export function step(r,dt){
   if(p.stunned){gas=0;steer=0}
   const sidewalk=surface.junction===undefined&&Math.abs(p.x)>surface.width
   p.off=sidewalk?(p.off||0)+dt:0
-  const response=steer*p.steer<0?17:!steer?14:12-.075*p.v
+  const response=steer*p.steer<0?21:!steer?17:15-.065*p.v
   p.steer+=(steer-p.steer)*(1-Math.exp(-dt*response))
   // A sustained turn under power starts a drift. Taps still allow lane changes.
   const alley=road.k===1&&p.s>=0&&mod(p.s,road.len)>763&&mod(p.s,road.len)<1138
@@ -192,32 +257,41 @@ export function step(r,dt){
   drift(p,dt,steer,powered&&!alley,turn,soon)
   p.boost=powered?Math.max(0,p.boost-dt):0
   const max=p.boost?61:51
-  const accel=brake?-39:p.boost?30:p.drift?-6:gas?23-.31*p.v:-17
-  p.v=clamp(p.v+dt*(accel-(sidewalk?17:0)),0,Math.max(max,p.v-19*dt))
+  const drive=engine(p,gas&&!brake,dt)
+  const scrub=clamp((p.v-22)/16,0,1)*Math.abs(p.steer)*clamp(Math.abs(turn)*23,0,1)
+  const accel=brake?-39:p.boost?30:p.drift?-6-10*scrub:gas?drive-9*scrub:-17
+  p.v=clamp(p.v+dt*(accel-(sidewalk?Math.min(17,p.v*1.1):0)),0,Math.max(max,p.v-19*dt))
   if(p.v>0)p.v=Math.max(0,p.v-dt*(slope*9+Math.abs(p.steer)*2.1))
   steerKart(p,dt,turn,sidewalk,gas,alley)
   collision(p,road)
   if(p.crash)continue
   // The inside line is shorter.
   const advance=dt*p.v*Math.cos(p.heading)*clamp(1+turn*p.x,.85,1.15)
+  const previous=p.s
   p.s+=advance
-  if(p.s>=line)finish(p,line,r.t-dt*clamp((p.s-line)/Math.max(1e-8,advance),0,1))
+  if(p.s<line)collision(p,road,previous)
+  else finish(p,line,r.t-dt*clamp((p.s-line)/Math.max(1e-8,advance),0,1))
  }
  for(const a of ps)for(const b of ps){
   if(a.i>=b.i||a.left||b.left||a.time||b.time||a.crash||b.crash)continue
   const ds=mod(b.s-a.s+road.len/2,road.len)-road.len/2,dx=b.x-a.x
   if(road.k===1&&streetAt(road,a.s).width<2.8&&Math.abs(ds)<3){
    const [back,front]=ds>0?[a,b]:[b,a]
-   back.v=Math.min(back.v,front.v);back.s-=3-Math.abs(ds);continue
+   const previous=back.s
+   back.v=Math.min(back.v,front.v);back.s-=3-Math.abs(ds)
+   collision(back,road,previous)
+   continue
   }
   if(Math.abs(ds)>=kartSize.length||Math.abs(dx)>=kartSize.width)continue
   if(Math.abs(ds)>kartSize.length*.65&&Math.abs(dx)<kartSize.width*.7){
    const [back,front]=ds>0?[a,b]:[b,a]
    const dv=Math.max(0,back.v-front.v)
    back.v-=dv*.67;front.v+=dv*.47
+   const previous=front.s
    front.s+=kartSize.length-Math.abs(ds)
    // Resolve contact at the end of this tick, before the next interpolation.
    if(front.s>=line)finish(front,line,r.t)
+   else collision(front,road,previous)
   }else{
    const sign=dx>=0?1:-1,force=kartSize.width-Math.abs(dx)
    a.x-=sign*force*.51;b.x+=sign*force*.51

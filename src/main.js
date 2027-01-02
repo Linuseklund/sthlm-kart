@@ -1,4 +1,4 @@
-import {appendInput,predict,frameAt} from './realtime.js'
+import {appendInput,predict,frameAt,raceProtocol} from './realtime.js'
 import {dispatch} from './pursuit.js'
 import {openingPlaces,showOpening} from './places.js'
 import {courseMap,markerPositions} from './map.js'
@@ -104,7 +104,7 @@ function people(ps,done=false){
 function lobby(){
  screen='lobby'
  const host=me===room.host
- const older=room.players.filter(p=>p.protocol!==2)
+ const older=room.players.filter(p=>p.protocol!==raceProtocol)
  const syncLabel=older.length?'Äldre version hos '+older.map(p=>esc(p.name)).join(', ')+'. Öppna spelet igen.':'Direktstyrning'
  panel.innerHTML=heading('Stureplan','exit')+`<div class="small">${roads[room.track].name} · ${roads[room.track].laps} varv · ${syncLabel}</div><div class="invite"><div><div class="small">Rumskod</div><strong>${room.code}</strong></div>${circle('share','copy','Dela länk och rumskod')}</div><div class="label">Förare <strong>${room.players.length} / 4</strong></div>`+people(room.players)+(host?primary('start','Starta lopp'):'<p class="small">Väntar på att värden startar …</p>')
  if(host&&room.players.length<2){panel.lastElementChild.disabled=true;panel.lastElementChild.textContent='Väntar på förare'}
@@ -118,7 +118,7 @@ function results(){
 }
 function info(exit=false){
  release();if(race&&!room){paused=true;sound.stop()}
- modal.innerHTML=circle('close','close','Stäng','close')+(exit?`<h2>Lämna loppet?</h2><p>${room?'De andra förarna kan fortsätta tävla.':'Din tid i det här loppet försvinner.'}</p>${race?steeringChoice():''}<div class="row">${btn('leave','Lämna','exit')}${btn('close','Fortsätt')}</div>`:`<h2>Så spelar du</h2><p>Välj namn och folkdräkt. Skapa ett lopp och dela koden med upp till tre vänner, eller kör solo mot tre datorförare.</p><p><b>Styr</b> med pilarna eller dra spaken i sidled. Ju längre du drar, desto mer svänger du. Släpp gasen eller bromsa före skarpa kurvor. Du kan preja andra förare, köra av vägen och krocka med hus.</p><p><b>Drifta</b> genom att hålla in Gas och svänga rejält in i kurvan i fart. Du kan styra emot kort för att räta upp bilen. När texten blir gul släpper du styrningen och fortsätter gasa för att få boost.</p><p><b>Blåljus?</b> Håll undan tills polisen ger upp. Om den hinner ikapp och nuddar dig tappar du fart.</p><p><b>På dator</b> använder du piltangenterna eller WASD.</p><p>Först över mål efter sista varvet vinner dalahästen.</p>${primary('close','Jag fattar!','wheel')}`)
+ modal.innerHTML=circle('close','close','Stäng','close')+(exit?`<h2>Lämna loppet?</h2><p>${room?'De andra förarna kan fortsätta tävla.':'Din tid i det här loppet försvinner.'}</p>${race?steeringChoice():''}<div class="row">${btn('leave','Lämna','exit')}${btn('close','Fortsätt')}</div>`:`<h2>Så spelar du</h2><p>Välj namn och folkdräkt. Skapa ett lopp och dela koden med upp till tre vänner, eller kör solo mot tre datorförare.</p><p><b>Styr</b> med pilarna eller dra spaken i sidled. Ju längre du drar, desto mer svänger du. Släpp gasen eller bromsa före skarpa kurvor. Håll in gasen för att bygga fart. Du kan preja andra förare. Om du träffar ett hinder tappar du fart och studsar tillbaka mot gatan.</p><p><b>Drifta</b> genom att hålla in Gas och svänga rejält in i kurvan i fart. Du kan styra emot kort för att räta upp bilen. När texten blir gul släpper du styrningen och fortsätter gasa för att få boost.</p><p><b>Blåljus?</b> Håll undan tills polisen ger upp. Om den hinner ikapp och nuddar dig tappar du fart.</p><p><b>På dator</b> använder du piltangenterna eller WASD.</p><p>Först över mål efter sista varvet vinner dalahästen.</p>${primary('close','Jag fattar!','wheel')}`)
  modal.showModal()
 }
 modal.oncancel=e=>{e.preventDefault();if(screen!=='results')handle('close')}
@@ -151,7 +151,7 @@ async function net(kind,extra={}){
  const direct=kind==='sync'&&useDirect&&start>=retryDirect
  try{
  const endpoint=direct?'https://sthlm-kart-race.eklund-linus.chatgpt.site/api':'/api'
- const res=await fetch(endpoint,{credentials:'omit',method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind,protocol:2,session,me:room?.me,live:room?.live===true,code:room?.code,key,round:room?.round,...packet,...extra}),signal:AbortSignal.timeout(kind==='sync'&&room?.live?2100:6000)})
+ const res=await fetch(endpoint,{credentials:'omit',method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind,protocol:raceProtocol,session,me:room?.me,live:room?.live===true,code:room?.code,key,round:room?.round,...packet,...extra}),signal:AbortSignal.timeout(kind==='sync'&&room?.live?2100:6000)})
  const r=await res.json()
  if(id!==request)return
  if(!res.ok){

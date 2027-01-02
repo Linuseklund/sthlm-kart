@@ -38,7 +38,7 @@ test('Only gas launches a kart. Steering, braking and recovery cannot accelerate
   }
   p.crash=.2;p.input=0;advance(r,r.t+1)
   assert.equal(p.s,start);assert.equal(p.v,0)
-  p.input=1;advance(r,r.t+.7);assert.ok(p.v>12)
+  p.input=1;advance(r,r.t+.7);assert.ok(p.v>4&&p.v<8)
   p.input=2;advance(r,r.t+.7);assert.equal(p.v,0)
  }
 })
@@ -66,7 +66,10 @@ test('Steer across a curb, hit a post and resume on gas',()=>{
  }
  assert.ok(furthest>roads[0].street[0].width&&p.hit>0)
  assert.equal(p.damage,'post')
- assert.equal(p.v,0)
+ assert.ok(p.v>0&&p.dx<0)
+ const contact=p.x
+ advance(r,r.t+.1)
+ assert.ok(p.x<contact-1&&p.crash>0)
  advance(r,2.1);assert.ok(!p.crash&&p.v>0)
 })
 test('Contact pushes opponents apart, finish time decides winner',()=>{
@@ -235,20 +238,22 @@ test('Leaving the road causes contact with scenery or a fall from the bridge',()
   Object.assign(p,{s,x:road.street[s].right.x-.01,dx:6,v:18,input:9})
   advance(r,tick)
   assert.equal(p.damage,kind);assert.ok(p.crash>0)
-  assert.equal(p.v,0);assert.equal(p.accidents,1)
+  assert.equal(p.accidents,1)
+  if(kind==='water')assert.ok(p.v===0&&p.rebound==null)
+  else assert.ok(p.v>0&&p.v<12&&p.dx<0&&p.rebound!=null)
   p.input=1
   advance(r,1.5)
   assert.ok(p.v>0&&p.x<road.street[s].width)
  }
 })
 test('Lift before a sharp bend to avoid the high speed slide',()=>{
- // The tight bend on the Riddarfjärdsavfarten ramp.
- const track=5,road=roads[track],corner=1018
+ // A fast approach into the tight turn on Strandvägen, including its exit.
+ const track=3,road=roads[track],corner=2375
  const run=input=>{
   const p=driver('Ada',0,0),r={track,t:0,players:[p]}
   Object.assign(p,{s:corner-48,v:51,input,x:0})
   let slip=0
-  while(!p.crash&&p.s<corner+8&&r.t<2){
+  while(!p.crash&&p.s<corner+20&&r.t<3){
    p.input=input | (p.s>corner-19 && p.s<corner+4 ? (road.samples[corner].turn>0?8:4) : 0)
    advance(r,r.t+tick)
    slip=Math.max(slip,Math.abs(p.slide))
@@ -257,7 +262,7 @@ test('Lift before a sharp bend to avoid the high speed slide',()=>{
  }
  const gas=run(1),lift=run(0)
  assert.ok(gas.slip>10&&gas.slip>lift.slip*2)
- assert.ok(gas.p.accidents===1&&lift.p.s>=corner+8)
+ assert.ok(gas.p.accidents===1&&lift.p.s>=corner+20)
  assert.equal(lift.p.accidents,0)
 })
 test('A patrol can be outrun, catch the driver, or abandon a disconnected target',()=>{
@@ -576,13 +581,13 @@ test('Adaptive mobile resolution falls on slow frames, recovers and limits pixel
  assert.ok(3840*2160*ratio(3840,2160,2,.016)**2<=1620001)
 })
 
-import {predict,frameAt,appendInput} from './src/realtime.js'
+import {predict,frameAt,appendInput,raceProtocol,inputGrace} from './src/realtime.js'
 test('Four drivers keep steering through 900 ms of lag and converge on the same finish times',async t=>{
  let now=100000
  t.mock.method(Date,'now',()=>now)
- const call=server(),host=await call('create',{protocol:2,name:'A',look:0,track:0})
- const {code}=host,others=await Promise.all([1,2,3].map(look=>call('join',{name:'P'+look,look,code,protocol:2})))
- const users=[host,...others].map(({key},me)=>({code,key,me,session:me+1,protocol:2,live:true,round:1,input:1}))
+ const call=server(),host=await call('create',{protocol:raceProtocol,name:'A',look:0,track:0})
+ const {code}=host,others=await Promise.all([1,2,3].map(look=>call('join',{name:'P'+look,look,code,protocol:raceProtocol})))
+ const users=[host,...others].map(({key},me)=>({code,key,me,session:me+1,protocol:raceProtocol,live:true,round:1,input:1}))
  const start=await call('start',{...users[0],round:0})
  assert.equal(start.live,true)
  assert.ok((await call('sync',{...users[0],key:'bad'})).error)
@@ -592,8 +597,11 @@ test('Four drivers keep steering through 900 ms of lag and converge on the same 
  const commands=[[21,5,2],[34,9,3],[45,1,4],[49,5,5],[49,1,6]]
  const local=snapshots.map(s=>predict(s,commands,.9))
  for(const [i,s] of local.entries()){
-  assert.ok(s.players[i].v>14)
-  assert.ok(Math.abs(s.players[i].x-snapshots[i].players[i].x)>.12)
+  const left=predict(snapshots[i],commands,.55).players[i]
+  const right=predict(snapshots[i],commands,.75).players[i]
+  assert.ok(left.steer<-.9&&right.steer>.85)
+  assert.ok(right.x<snapshots[i].players[i].x-.035&&s.players[i].x>right.x+.035)
+  assert.ok(s.players[i].v>7&&s.players[i].v<11)
  }
  now=start.start+1250
  const replies=await sync(75,commands)
@@ -606,8 +614,8 @@ test('Four drivers keep steering through 900 ms of lag and converge on the same 
  // Retransmission after losing the response cannot apply the tap twice.
  now+=200
  await sync(87,commands)
- now=start.start+2100
- const confirmed=await sync(126)
+ now=start.start+900+inputGrace*1000
+ const confirmed=await sync(frameAt((now-start.start)/1000))
  for(const [i,s] of confirmed.entries()){
   const a=local[i].players[i],b=s.players[i]
   assert.deepEqual([a.s,a.x,a.steer],[b.s,b.x,b.steer])
@@ -632,6 +640,7 @@ test('Steering between request and reply is replayed with throttle still held',(
  controls.set('gas',1)
  const initial=controls.packet()
  const snapshot={t:0,track:3,me:0,players:[driver('Ada',0,0)]}
+ snapshot.players[0].v=18
  appendInput(snapshot.players[0],0,1)
  frame=25
  controls.set('thumb',stickInput(-.8))
@@ -645,8 +654,8 @@ test('Steering between request and reply is replayed with throttle still held',(
  assert.equal(snapshot.t,0)
 })
 test('Mixed versions use the compatible protocol',async()=>{
- const call=server(),{code,key}=await call('create',{protocol:2,name:'P',look:0,track:2})
- await call('join',{code,name:'Q',look:1})
+ const call=server(),{code,key}=await call('create',{protocol:raceProtocol,name:'P',look:0,track:2})
+ await call('join',{code,name:'Q',look:1,protocol:2})
  assert.equal((await call('start',{code,key})).live,false)
 })
 test('Multiplayer limits GPU load on very slow devices and can recover',()=>{
@@ -1054,4 +1063,123 @@ test('Reduced motion retains the film pass with stationary grain and zero exposu
   assert.deepEqual(frames,reduced?[[0,0],[0,0],[0,0]]:[[24,0],[24,.5],[25,.5]])
   pass.dispose()
  }
+})
+
+test('Throttle builds progressively from rest, reaches race pace and keeps the original top speed',()=>{
+ const p=Object.assign(driver('Test',0,0),{input:1,x:0})
+ const r={t:0,track:3,players:[p]}
+ let v=0,previous=0
+ for(const time of [.25,.5,.75,1,1.25]){
+  advance(r,time)
+  const gain=p.v-v
+  assert.ok(gain>previous)
+  previous=gain;v=p.v
+  if(time===.5)assert.ok(v*3.6>10&&v*3.6<17)
+  if(time===1)assert.ok(v*3.6>35&&v*3.6<45)
+ }
+ advance(r,2);assert.ok(p.v*3.6>96&&p.v*3.6<107)
+ advance(r,5);assert.equal(p.v,51)
+ p.input=2;advance(r,6.6)
+ assert.equal(p.v,0);assert.equal(p.throttle,0)
+ p.input=1;advance(r,7.1)
+ assert.ok(p.v*3.6>10&&p.v*3.6<17)
+})
+test('Steer through tight corners on every course with either arrows or a three-quarter stick',()=>{
+ let count=0
+ for(const [track,road] of roads.entries()){
+  const bends=[]
+  for(const [s,{curve}] of road.samples.entries()){
+   if(Math.abs(curve)>.07&&!road.street[s].narrow)bends.push({s,curve})
+  }
+  const tested=[]
+  for(const {s,curve} of bends.sort((a,b)=>Math.abs(b.curve)-Math.abs(a.curve))){
+   if(tested.some(n=>Math.abs(n-s)<30))continue
+   tested.push(s);count++
+   for(const [v,command] of [[38,curve<0?4:8],[34,stickInput(Math.sign(curve)*.75)]]){
+    const p=Object.assign(driver('Test',0,0),{s:s-13,x:0,v,throttle:1})
+    const r={track,t:0,players:[p]}
+    while(p.s<s+12&&r.t<2){
+     p.input=1|(p.s<s+6?command:0)
+     advance(r,r.t+tick)
+     assert.ok(!p.accidents&&Math.abs(p.x)<=streetAt(road,p.s).width,road.name+' '+s)
+    }
+    assert.ok(p.s>=s+12)
+   }
+  }
+  assert.ok(tested.length)
+ }
+ assert.ok(count>=25)
+})
+test('Rebounds return both sides to the street without teleporting past a narrowing or losing brake input',()=>{
+ const kinds=new Set()
+ for(const [track,road] of roads.entries())for(const side of [-1,1]){
+  const key=side<0?'left':'right'
+  for(const [s,surface] of road.street.entries()){
+   const edge=surface[key]
+   if(edge.kind==='water'||surface.narrow)continue
+   const special=track===1&&s===741&&side===-1
+   const code=key+':'+edge.kind
+   if(kinds.has(code)&&!special)continue
+   const p=Object.assign(driver('Test',0,0),{s,x:side*edge.x,v:40,dx:side*10,input:1})
+   const r={track,t:0,players:[p]}
+   advance(r,tick)
+   assert.ok(p.crash>0&&p.dx*side<0&&p.v>0&&p.v<40)
+   assert.equal(p.damage,edge.kind)
+   const braked=structuredClone(r)
+   appendInput(braked.players[0],1,2)
+   advance(braked,.15)
+   assert.ok(braked.players[0].braking&&braked.players[0].v<p.v-3)
+   while(p.crash&&r.t<.65){
+    const x=p.x
+    advance(r,r.t+tick)
+    assert.ok(Math.abs(p.x)<=Math.abs(x)&&Math.abs(p.x-x)<1,code)
+   }
+   assert.ok(!p.crash&&Math.abs(p.x)<streetAt(road,p.s).width)
+   advance(r,r.t+.25)
+   assert.ok(p.v>0&&p.accidents===1)
+   kinds.add(code)
+  }
+ }
+ for(const side of ['left','right'])for(const kind of ['house','lamp','parked','wall'])assert.ok(kinds.has(side+':'+kind))
+})
+test('Driving straight into the side of a building starts the rebound at the point of contact',()=>{
+ const road=roads[0]
+ const s=road.street.findIndex((a,i)=>i>0&&a.left.kind==='house'&&road.street[i-1].left.x-a.left.x>5)
+ assert.ok(s>0)
+ const p=Object.assign(driver('Test',0,0),{s:s-.6,x:-road.street[s].left.x-3,v:27,input:1})
+ const x=p.x,r={track:0,t:0,players:[p]}
+ advance(r,tick)
+ assert.equal(p.damage,'house')
+ assert.ok(p.dx>0&&p.crash>0&&Math.abs(p.x-x)<.1)
+ advance(r,.6)
+ assert.ok(p.x>x+2&&Math.abs(p.x)<streetAt(road,p.s).width)
+})
+test('A turn pressed during an outstanding 900 ms round trip reaches the same obstacle after replay',()=>{
+ const players=Array.from({length:4},(_,i)=>Object.assign(driver('Test',i,i),{last:0,s:100*i,x:0,v:42,input:1,throttle:1}))
+ const r={players,track:0,round:1,start:0,host:0,me:0,stage:'race',t:0,events:[]}
+ const changes=[[1,9,1],[44,1,2]]
+ const local=predict(r,changes,1.8).players[0]
+ // A tap just after sending has to wait for the previous response, then
+ // travel another half round trip. Meanwhile other drivers keep polling.
+ for(const [me,received] of [[1,570],[2,965],[3,1290],[0,1350]]){
+  r.events=[event({me,input:1,session:1,frame:54,changes:me?[]:changes},received)]
+  commit(r,received)
+ }
+ const replay=predict(r,[],1.8).players[0]
+ assert.equal(local.accidents,1)
+ for(const k of ['s','x','v','damage','accidents','steer','rebound'])assert.equal(replay[k],local[k],k)
+})
+test('A shunt into a facade cannot snap the other player across the road',()=>{
+ const players=[1,20].map((v,i)=>Object.assign(driver('Test',i,i),{s:i?739.45:741.4,x:-14.95,v,input:1}))
+ const r={players,track:1,t:0}
+ advance(r,tick)
+ const front=players[0]
+ assert.equal(front.damage,'house')
+ assert.ok(front.x< -14&&front.dx>0&&front.crash>0)
+ for(let i=0;i<36;i++){
+  const x=front.x
+  advance(r,r.t+tick)
+  assert.ok(Math.abs(front.x-x)<1.1)
+ }
+ assert.ok(!front.crash&&Math.abs(front.x)<streetAt(roads[1],front.s).width)
 })
