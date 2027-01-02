@@ -1,3 +1,4 @@
+import {chaseCamera} from './chase-camera.js'
 import {drivingPoint} from './drive-line.js'
 import {pbr,packed,finishFor,setFinish} from './materials.js'
 import {facadeInstances} from './facade-instances.js'
@@ -22,7 +23,7 @@ import {policeCar,vehicle} from './motors.js'
 import {streetAt} from './streets.js'
 import {cityView,showOpening} from './places.js'
 import {stockholm,districts} from './stockholm.js'
-import {point,roads,angleDiff,colors,clamp,driftReady} from './physics.js'
+import {point,roads,colors,clamp,driftReady} from './physics.js'
 let renderer,previous
 const PI=Math.PI,TAU=2*PI
 const v=(x,y,z)=>new T.Vector3(x,y,z)
@@ -386,56 +387,27 @@ export function scene(canvas,r,me){
  skidMarks.count=0;skidMarks.frustumCulled=false;root.add(skidMarks)
  const print=new T.Object3D()
  const shutter=shutterPass(cars,me,police.car,springs.mesh,live,reduce)
- let rubber=0,lastSkid=-1,viewSpeed=0,kick=0,roll=0,heading,prevS
+ const followKart=chaseCamera(road,camera,reduce)
+ let rubber=0,lastSkid=-1
  const particles=Array.from({length:36},()=>{
  const m=new T.Mesh(new T.OctahedronGeometry(.052),new T.MeshBasicMaterial({color:yellow}));root.add(m);m.visible=false;return m
  })
  const pixelRatio=resolution(live)
- let index=0,aspect,dim=''
+ let index=0,dim=''
  const dest=new T.Vector3(),behind=new T.Vector3()
  function draw(players,dt,now,patrol,time=0){
- const ratio=pixelRatio(innerWidth,innerHeight,devicePixelRatio,dt)
+ const self=players[me]
+ camera.aspect=innerWidth/innerHeight
+ const {at,reset,turning}=followKart(self,dt,now)
+ const ratio=pixelRatio(innerWidth,innerHeight,devicePixelRatio,dt,turning)
  const size=innerWidth+'x'+innerHeight+'@'+ratio
  if(size!==dim){
- mirrorRect=null;dim=size;aspect=innerWidth/innerHeight
+ mirrorRect=null;dim=size
  renderer.setPixelRatio(ratio)
  renderer.setSize(innerWidth,innerHeight,false)
- camera.aspect=aspect
  }
  if(ripples)ripples.offset.set(now*.000026,now*.000009)
- const self=players[me]
- const close=r.track===1?Math.max(0,Math.min(1,((self.s+road.len)%road.len-750)/32,(1158-(self.s+road.len)%road.len)/32)):0
- const limit=Math.max(7.3,streetAt(road,self.s).width)
- const follow=clamp(self.x,-limit,limit)*(1-.84*close)
- const at=drivingPoint(road,self.s,follow)
- // Look along the exit, with a damped view independent of the kart's tail.
- const reset=prevS===undefined||Math.abs(self.s-prevS)>16
- prevS=self.s
  const mix=rate=>reset?1:1-Math.exp(-dt*rate)
- viewSpeed+=(self.v-viewSpeed)*mix(7)
- kick+=((self.boost&&!reduce?1:0)-kick)*mix(self.boost?13:5)
- const next=drivingPoint(road,self.s+5+viewSpeed*.32)
- const line=drivingPoint(road,self.s)
- const bearing=Math.atan2(next.x-line.x,line.z-next.z)
- const aim=at.h+.65*angleDiff(bearing,at.h)+.22*(self.heading||0)
- heading=reset?aim:aim+clamp(angleDiff(heading,aim)*(1-mix(12)),-.34,.34)
- const dist=(aspect<1?5.54:4.76)+viewSpeed*.012-1.42*close
- // Bound the chase camera to the roadway, even on a tight inside turn.
- const back=streetAt(road,self.s-dist)
- const bound=back.width*.61
- const cam=drivingPoint(road,self.s-dist,Math.max(-bound,Math.min(bound,follow*.68)))
- const idealX=at.x-dist*Math.sin(heading),idealZ=at.z+dist*Math.cos(heading)
- const blend=Math.min(1,Math.min(1.1,back.width*.26)/Math.max(.01,Math.hypot(idealX-cam.x,idealZ-cam.z)))
- const cx=cam.x+(idealX-cam.x)*blend,cz=cam.z+(idealZ-cam.z)*blend
- const span=Math.hypot(cx-at.x,cz-at.z)
- const y=Math.max(at.y+2.21-at.slope*2-.48*close,cam.y+1.57-.4*close)
- camera.position.set(cx,y,cz)
- camera.fov=(aspect<1?71:57)+(reduce?3:viewSpeed*.16+kick*5)+Math.max(0,4.6-span)*6
- const ahead=Math.min(3.2,span*.61)
- camera.lookAt(at.x+ahead*Math.sin(heading)-follow*.13*Math.cos(heading),at.y+1.01+at.slope*ahead-.17*close,at.z-ahead*Math.cos(heading)-follow*.13*Math.sin(heading))
- roll+=(clamp(-.026*self.steer+self.slide*.0016,-.052,.052)-roll)*mix(9)
- if(!reduce)camera.rotateZ(roll)
- if(!reduce&&self.hit>.12)camera.position.y+=Math.sin(now*.095)*self.hit*.31
  const intro=showOpening(time)
  if(intro)cityView(camera,r.track,time)
  const low=live&&ratio<.87
@@ -514,7 +486,7 @@ export function scene(canvas,r,me){
  }
  police.flash(now)
  springs.update(camera.position)
- shutter.draw(renderer,root,camera,now,intro,reset,ratio<.87)
+ shutter.draw(renderer,root,camera,now,intro,reset,ratio<.87,turning)
  mirrorBox.hidden=!showMirror
  if(showMirror){
   // Live second 3D view. No screenshot or pre-rendered police animation.

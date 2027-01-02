@@ -1003,14 +1003,17 @@ test('Exposure resets on a screen resize, stays at 180 degrees as sample count d
  pass.draw(renderer,city,camera,26,false,false,false)
  assert.equal(values.shutter.value,.5)
  const taps=values.maxPairs.value
+ pass.draw(renderer,city,camera,34,false,false,false,true)
+ assert.ok(values.maxPairs.value<taps)
+ assert.equal(values.shutter.value,.5)
  width=690
  pass.draw(renderer,city,camera,42,false,false,true)
  assert.equal(values.shutter.value,0)
  pass.draw(renderer,city,camera,58,false,false,true)
  assert.equal(values.shutter.value,.5)
  assert.ok(values.maxPairs.value<taps)
- assert.equal(draws,4)
- assert.equal(post,4)
+ assert.equal(draws,5)
+ assert.equal(post,5)
  pass.dispose()
 })
 
@@ -1235,4 +1238,98 @@ test('Inside lanes keep moving forwards as the road narrows and turns',()=>{
    assert.ok(Math.hypot(edge.x-b.x,edge.z-b.z)<.00001)
   }
  }
+})
+import {sampleFrame,raceTime} from './src/frame.js'
+import {chaseCamera} from './src/chase-camera.js'
+
+test('Fractional frames preserve inputs, race results and the police simulation',()=>{
+ const players=[0,1,2,3].map(i=>Object.assign(driver('Test',i,i),{s:12*i,v:27,input:1}))
+ const race={players,t:0,track:3,patrol:dispatch(123)}
+ race.patrol.next=0
+ advance(race,tick)
+ appendInput(players[0],1,9)
+ const state=structuredClone(race),actual=structuredClone(race)
+ advance(actual,2*tick)
+ const out={players:players.map(()=>({}))}
+ for(const f of [.1,.5,.75,.99]){
+  const frame=sampleFrame(race,(1+f)*tick,out)
+  for(const [i,p] of players.entries())for(const k of ['s','x','steer','heading','v']){
+   const expected=p[k]+f*(actual.players[i][k]-p[k])
+   assert.ok(Math.abs(frame.players[i][k]-expected)<1e-8)
+  }
+  assert.ok(frame.patrol.unit.s>race.patrol.unit.s)
+  assert.deepEqual(race,state)
+ }
+ advance(race,2*tick)
+ assert.deepEqual(race,actual)
+ assert.equal(sampleFrame(race,race.t,out),race)
+})
+
+test('Kart and camera keep moving smoothly through turns across display frequencies',()=>{
+ const view=new Vector3()
+ for(const hz of [30,45,60,90,120,144])for(const aspect of [.49,2.1]){
+  for(const [track,s] of [[0,193],[0,897],[1,1330],[2,2083],[3,778],[3,2377],[4,435],[5,4832]]){
+   const road=roads[track],p=Object.assign(driver('Test',0,0),{s:s-21,x:0,v:36,throttle:1})
+   const race={players:[p],t:0,track},out={players:[{}]}
+   const camera=new PerspectiveCamera(60,aspect,.1,500),follow=chaseCamera(road,camera)
+   let prev,rate,prevZoom,prevS
+   for(let i=0;i<2*hz&&p.s<s+10;i++){
+    const t=i/hz
+    p.input=1|(p.s>=s-13&&p.s<s+6?(road.samples[s].curve<0?4:8):0)
+    advance(race,t)
+    const q=sampleFrame(race,t,out).players[0]
+    follow(q,1/hz,t*1000)
+    camera.getWorldDirection(view)
+    const angle=Math.atan2(view.x,-view.z)
+    if(i>0){
+     assert.ok(q.s>prevS,road.name+' '+s+' '+hz)
+     const now=angleDiff(angle,prev)*hz
+     assert.ok(Math.abs(now)<5)
+     if(rate!=null)assert.ok(Math.abs(now-rate)<1.1)
+     assert.ok(Math.abs(camera.fov-prevZoom)<.65)
+     rate=now
+    }
+    prev=angle;prevS=q.s;prevZoom=camera.fov
+   }
+   assert.ok(p.s>=s+10&&!p.crash,[s,track,hz,p.s,p.x,p.crash].join(' '))
+  }
+ }
+})
+
+test('Room clock smooths small sync changes without extrapolating through a disconnection',()=>{
+ let time=10
+ for(let n=1;n<80;n++){
+  const t=raceTime(time,10+n/120+(n%2?.005:-.005),13,1/120)
+  assert.ok(Math.abs((t-time)*120-1)<.041)
+  time=t
+ }
+ assert.equal(raceTime(13,15,13,1/60),13)
+ assert.equal(raceTime(13,15,18,1/60),15)
+ assert.equal(raceTime(-4,-2,1,1/60),-2)
+})
+
+test('Moderate GPU load waits for the corner exit to resize, serious overload still adapts',()=>{
+ const ratio=resolution(true)
+ const start=ratio(844,390,3,.016)
+ for(let i=0;i<100;i++)assert.equal(ratio(844,390,3,1/30,true),start)
+ const after=ratio(844,390,3,1/30,false)
+ assert.ok(after<start)
+ for(let i=0;i<90;i++)ratio(844,390,3,.09,true)
+ assert.ok(ratio(844,390,3,.09,true)<after)
+})
+test('Portrait framing leaves space for both tyres while drifting on Strandvägen',()=>{
+ const road=roads[3],camera=new PerspectiveCamera(60,.46,.15,570)
+ const follow=chaseCamera(road,camera),v=new Vector3()
+ const p=Object.assign(driver('Test',0,0),{s:2356,x:-streetAt(road,2356).width/2,v:20,throttle:1})
+ const r={players:[p],track:3,t:0}
+ for(let i=0;i<100&&p.s<2384;i++){
+  p.input=1|(p.s>=2364&&p.s<2383?(road.samples[2377].curve<0?4:8):0)
+  advance(r,r.t+tick)
+  follow(p,tick,r.t*1000)
+  camera.updateMatrixWorld();camera.updateProjectionMatrix()
+  const at=drivingPoint(road,p.s,p.x)
+  v.set(at.x,at.y+.5,at.z).project(camera)
+  assert.ok(Math.abs(v.x)<.65)
+ }
+ assert.ok(p.s>=2384)
 })

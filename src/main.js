@@ -1,3 +1,4 @@
+import {sampleFrame,raceTime} from './frame.js'
 import {appendInput,predict,frameAt,raceProtocol} from './realtime.js'
 import {dispatch} from './pursuit.js'
 import {openingPlaces,showOpening} from './places.js'
@@ -355,9 +356,10 @@ for(const surface of [hud,$('world')]){
  // Driving uses pointer events, so no synthetic tap is needed here.
  surface.addEventListener('touchend',e=>e.preventDefault(),{passive:false})
 }
-let frameId,lastMap
+let frameId,lastMap,preview
 function begin(r){
  cancelAnimationFrame(frameId);release(false);race=r;screen='race';renderState=structuredClone(r.players)
+ preview={players:r.players.map(()=>({}))}
  modal.close();document.body.classList.add('play');hud.hidden=false;nav()
  hud.innerHTML=`<div id="stats"></div><div id="clock"></div><div id="district"></div><div id="warning" hidden></div><div id="mirror" hidden><span id="chase"></span></div><div id="limit" hidden></div><div id="map">${courseMap(track,'race',race.players,me)}${attribution}</div><div id="count"></div><div id="speed"><b id="kmh"></b> km/h</div><div id="boost" hidden></div>
  ${r.players.map((p,i)=>`<div id="tag${i}" hidden class="tag">${esc(p.name)}</div>`).join('')}
@@ -377,21 +379,21 @@ function frame(now){
  if(!race.live){p.input=input();p.queued=[]}
  if(race.live){
   const target=(now+offset-room.start)/1000
-  simTime=Math.max(simTime,Math.min(target,(room.now-room.start)/1000+3))
+  simTime=raceTime(simTime,target,(room.now-room.start)/1000+3,dt)
   const fade=Math.exp(-dt*13)
   correctionX*=fade;correctionS*=fade
  }else if(room)simTime=Math.min((now+offset-room.start)/1000,room.t+.55)
  else simTime+=dt
  advance(race,simTime)
- race.players.forEach((a,i)=>{
- const b=renderState[i]
- if(race.live&&i===me){
-  Object.assign(b,a,{s:a.s+correctionS,x:a.x+correctionX})
-  return
- }
- const k=room?1-Math.exp(-dt*17):1
+ const view=sampleFrame(race,simTime,preview)
+ race.players.forEach((player,i)=>{
+ const b=renderState[i],a=view.players[i]
+ const k=room&&(!race.live||i!==me)?1-Math.exp(-dt*17):1
  const x=b.x+(a.x-b.x)*k,s=b.s+(a.s-b.s)*k
- Object.assign(b,a,{s,x})
+ Object.assign(b,player,{x,s,heading:a.heading,steer:a.steer,v:a.v,dx:a.dx,slide:a.slide})
+ if(race.live&&i===me){
+  b.s+=correctionS;b.x+=correctionX
+ }
  })
  const {unit,notice}=race.patrol||{}
  const gap=unit?Math.abs(unit.s-p.s):Infinity
@@ -410,7 +412,7 @@ function frame(now){
   if(unit.target===me)$('chase').textContent='POLIS · '+Math.round(gap)+' m'
  }
  }
- world.draw(renderState,dt,now,race.patrol,race.t)
+ world.draw(renderState,dt,now,view.patrol,race.t)
  const bend=approaching(road,p.s,p.v)
  const coast=(p.v*p.v-bend.entry*bend.entry)/34
  const advice=!bend.dir||p.drift||p.time||p.v<7?'':bend.dist<coast-p.v*.12?'Bromsa':

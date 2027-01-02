@@ -160,19 +160,21 @@ export function shutterPass(cars,me,patrol,springs,live,reduce=false){
  triangle.frustumCulled=false
  const screen=new T.Scene(),lens=new T.Camera()
  screen.add(triangle)
- function draw(renderer,root,camera,now,intro,reset,low){
+ function draw(renderer,root,camera,now,intro,reset,low,turning=false){
   renderer.getDrawingBufferSize(size)
   const resize=size.x!==target.width||size.y!==target.height
   if(resize){
    target.setSize(size.x,size.y)
    // Avoid an extra pair of large multisample buffers on phones.
-   target.samples=!live&&!low&&size.x*size.y<=1000000?4:0
+   target.samples=!live&&!low&&!(globalThis.devicePixelRatio>1)&&size.x*size.y<=1000000?4:0
   }
   uniforms.farDepth.value=-camera.projectionMatrix.elements[10]
   projectSun(uniforms.sunImage.value,camera,sunVector,size.y)
   uniforms.grainFrame.value=reduce?0:Math.floor(now*24/1000)%4096
   uniforms.shutter.value=!reduce&&history.advance(camera,now,intro,reset||resize)?shutterFraction:0
-  uniforms.maxPairs.value=low?2:live?4:7
+  // A fast pan moves almost every pixel. Bound texture reads while
+  // preserving the full 180-degree exposure and the sharp kart mask.
+  uniforms.maxPairs.value=low?2:turning?(live?3:4):live?4:7
   renderer.setRenderTarget(target)
   renderer.render(root,camera)
   renderer.setRenderTarget(null)
