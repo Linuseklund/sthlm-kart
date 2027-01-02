@@ -38,7 +38,7 @@ test('Only gas launches a kart. Steering, braking and recovery cannot accelerate
   }
   p.crash=.2;p.input=0;advance(r,r.t+1)
   assert.equal(p.s,start);assert.equal(p.v,0)
-  p.input=1;advance(r,r.t+.7);assert.ok(p.v>4&&p.v<8)
+  p.input=1;advance(r,r.t+.7);assert.ok(p.v>2.5&&p.v<3.6)
   p.input=2;advance(r,r.t+.7);assert.equal(p.v,0)
  }
 })
@@ -60,7 +60,7 @@ test('Steer across a curb, hit a post and resume on gas',()=>{
  const p=driver('Ada',0,0),r={track:0,t:0,players:[p]}
  Object.assign(p,{s:-6,x:roads[0].street[0].width-.75,input:9})
  let furthest=0
- while(r.t<2.1&&!p.crash){
+ while(r.t<2.6&&!p.crash){
   advance(r,r.t+tick)
   furthest=Math.max(furthest,p.x)
  }
@@ -70,7 +70,7 @@ test('Steer across a curb, hit a post and resume on gas',()=>{
  const contact=p.x
  advance(r,r.t+.1)
  assert.ok(p.x<contact-1&&p.crash>0)
- advance(r,2.1);assert.ok(!p.crash&&p.v>0)
+ advance(r,r.t+.4);assert.ok(!p.crash&&p.v>0)
 })
 test('Contact pushes opponents apart, finish time decides winner',()=>{
  const a=driver('A',1,0),b=driver('B',2,1)
@@ -594,14 +594,14 @@ test('Four drivers keep steering through 900 ms of lag and converge on the same 
  const sync=(frame,changes=[])=>Promise.all(users.map(u=>call('sync',{...u,frame,changes})))
  now=start.start-500
  const snapshots=await sync(0,[[0,1,1]])
- const commands=[[21,5,2],[34,9,3],[45,1,4],[49,5,5],[49,1,6]]
+ const commands=[[16,5,2],[29,9,3],[49,1,4],[51,5,5],[51,1,6]]
  const local=snapshots.map(s=>predict(s,commands,.9))
  for(const [i,s] of local.entries()){
-  const left=predict(snapshots[i],commands,.55).players[i]
-  const right=predict(snapshots[i],commands,.75).players[i]
-  assert.ok(left.steer<-.9&&right.steer>.85)
-  assert.ok(right.x<snapshots[i].players[i].x-.035&&s.players[i].x>right.x+.035)
-  assert.ok(s.players[i].v>7&&s.players[i].v<11)
+  const left=predict(snapshots[i],commands,.47).players[i]
+  const right=predict(snapshots[i],commands,.72).players[i]
+  assert.ok(left.steer<-.85&&right.steer>.8)
+  assert.ok(right.x<snapshots[i].players[i].x-.01&&s.players[i].x>right.x+.02)
+  assert.ok(s.players[i].v>2.8&&s.players[i].v<4)
  }
  now=start.start+1250
  const replies=await sync(75,commands)
@@ -655,7 +655,7 @@ test('Steering between request and reply is replayed with throttle still held',(
 })
 test('Mixed versions use the compatible protocol',async()=>{
  const call=server(),{code,key}=await call('create',{protocol:raceProtocol,name:'P',look:0,track:2})
- await call('join',{code,name:'Q',look:1,protocol:2})
+ await call('join',{code,name:'Q',look:1,protocol:raceProtocol-1})
  assert.equal((await call('start',{code,key})).live,false)
 })
 test('Multiplayer limits GPU load on very slow devices and can recover',()=>{
@@ -1074,15 +1074,17 @@ test('Throttle builds progressively from rest, reaches race pace and keeps the o
   const gain=p.v-v
   assert.ok(gain>previous)
   previous=gain;v=p.v
-  if(time===.5)assert.ok(v*3.6>10&&v*3.6<17)
-  if(time===1)assert.ok(v*3.6>35&&v*3.6<45)
+  if(time===.5)assert.ok(v*3.6>6&&v*3.6<9)
+  if(time===1)assert.ok(v*3.6>15&&v*3.6<19)
  }
- advance(r,2);assert.ok(p.v*3.6>96&&p.v*3.6<107)
- advance(r,5);assert.equal(p.v,51)
- p.input=2;advance(r,6.6)
+ advance(r,2);assert.ok(p.v*3.6>41&&p.v*3.6<47)
+ advance(r,4);assert.ok(p.v*3.6>91&&p.v*3.6<99)
+ advance(r,4.35);assert.ok(p.v*3.6>100&&p.v*3.6<107)
+ advance(r,10.5);assert.equal(p.v,51)
+ p.input=2;advance(r,12.1)
  assert.equal(p.v,0);assert.equal(p.throttle,0)
- p.input=1;advance(r,7.1)
- assert.ok(p.v*3.6>10&&p.v*3.6<17)
+ p.input=1;advance(r,12.6)
+ assert.ok(p.v*3.6>6&&p.v*3.6<9)
 })
 test('Steer through tight corners on every course with either arrows or a three-quarter stick',()=>{
  let count=0
@@ -1155,7 +1157,7 @@ test('Driving straight into the side of a building starts the rebound at the poi
  assert.ok(p.x>x+2&&Math.abs(p.x)<streetAt(road,p.s).width)
 })
 test('A turn pressed during an outstanding 900 ms round trip reaches the same obstacle after replay',()=>{
- const players=Array.from({length:4},(_,i)=>Object.assign(driver('Test',i,i),{last:0,s:100*i,x:0,v:42,input:1,throttle:1}))
+ const players=Array.from({length:4},(_,i)=>Object.assign(driver('Test',i,i),{last:0,s:100*i,x:2,v:42,input:1,throttle:1}))
  const r={players,track:0,round:1,start:0,host:0,me:0,stage:'race',t:0,events:[]}
  const changes=[[1,9,1],[44,1,2]]
  const local=predict(r,changes,1.8).players[0]
@@ -1182,4 +1184,55 @@ test('A shunt into a facade cannot snap the other player across the road',()=>{
   assert.ok(Math.abs(front.x-x)<1.1)
  }
  assert.ok(!front.crash&&Math.abs(front.x)<streetAt(roads[1],front.s).width)
+})
+test('Small steering corrections stay precise at speed and a held turn reaches full lock',()=>{
+ for(const speed of [15,25,40]){
+  const tap=(input,hold)=>{
+   const p=Object.assign(driver('Test',0,0),{s:0,v:speed,input:1|input,x:0,throttle:1})
+   const r={players:[p],t:0,track:3}
+   for(let i=0;i<42;i++){
+    if(i===hold)p.input=1
+    const before=p.steer
+    advance(r,r.t+tick)
+    assert.ok(Math.abs(before-p.steer)<.14)
+    if(i===0&&input)assert.ok(p.steer>0)
+    if(i===23&&hold===24)assert.ok(p.steer>.95)
+   }
+   assert.ok(p.steer<.03)
+   return p.x
+  }
+  const base=tap(0,0),small=tap(stickInput(.5),6)-base,full=tap(8,6)-base
+  assert.ok(small>.05&&small<full*.6)
+  assert.ok(full>.25&&full<.75)
+  assert.ok(tap(8,24)-base>full*3)
+ }
+})
+import {drivingPoint} from './src/drive-line.js'
+import {angleDiff,point} from './src/physics.js'
+test('Camera and kart follow a continuous heading through junctions and across the finish',()=>{
+ for(const road of roads){
+  let a=drivingPoint(road,-1)
+  for(let i=0;i<road.len;i++){
+   const b=drivingPoint(road,i),c=point(road,i)
+   assert.ok(Math.abs(angleDiff(b.h,a.h))<.14)
+   assert.ok(Math.hypot(b.x-c.x,b.z-c.z)<streetAt(road,i).width)
+   a=b
+  }
+  assert.deepEqual(drivingPoint(road,road.len),drivingPoint(road,0))
+ }
+})
+test('Inside lanes keep moving forwards as the road narrows and turns',()=>{
+ for(const road of roads)for(let s=0;s<road.len;s++){
+  if(Math.abs(road.samples[s].curve)<.025)continue
+  const w=Math.min(streetAt(road,s).width,streetAt(road,s+1).width)
+  for(const x of [-w,-w*.75,w*.75,w]){
+   const a=drivingPoint(road,s,x),b=drivingPoint(road,s+.5,x),c=drivingPoint(road,s+1,x)
+   for(const [from,to] of [[a,b],[b,c]]){
+    const forward=(to.x-from.x)*Math.sin(from.h)-(to.z-from.z)*Math.cos(from.h)
+    assert.ok(forward>0&&forward<1,road.name+' '+s+' '+x)
+   }
+   const edge=drivingPoint(road,s+.5-1e-6,x)
+   assert.ok(Math.hypot(edge.x-b.x,edge.z-b.z)<.00001)
+  }
+ }
 })

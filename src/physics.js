@@ -136,13 +136,25 @@ function rebound(p,road,dt){
  if(!p.crash){p.rebound=null;p.dx=0}
 }
 
-// Throttle opening builds for just over a second. A rolling kart already
-// has revs, so feeding in gas after a corner doesn't repeat a standing start.
+// Build torque from rest and let air resistance rise with speed. Carry
+// some revs through a corner, without an instant jump back to full torque.
 function engine(p,gas,dt){
- p.throttle=clamp((p.throttle||0)+(gas?dt/1.18:-dt*4),0,1)
+ const rise=1.85-1.42*clamp(p.v/25,0,1)
+ p.throttle=clamp((p.throttle||0)+(gas?dt/rise:-dt*3),0,1)
  const u=p.throttle
- const torque=5.5+(18.4-5.5)*Math.max(u*u*(3-2*u),Math.min(p.v/24,1))
- return torque-.31*Math.max(0,p.v-17)
+ const torque=3.6+4.55*u*u*(3-2*u)
+ return torque-.0024*p.v*p.v
+}
+
+// Limit the rate of wheel travel as well as easing into the target.
+// Reversing should pass through centre quickly without snapping across it.
+function turnWheel(p,target,dt){
+ const reversing=p.steer*target<0
+ const returning=Math.abs(target)<Math.abs(p.steer)
+ const rate=reversing?11.5:returning?8:6.7-1.8*clamp(p.v/44,0,1)
+ const response=reversing?16:returning?14:12-.07*p.v
+ const delta=(target-p.steer)*(1-Math.exp(-response*dt))
+ p.steer+=clamp(delta,-rate*dt,rate*dt)
 }
 export function approaching(road,s,v,grip=33){
  let speed=61,dir=0,dist=0,entry=61
@@ -194,7 +206,8 @@ function steerKart(p,dt,turn,sidewalk,gas,alley){
  // Avoid cutting the inside on a slow hairpin while allowing quick
  // turns from walking pace and full lock through a fast drift.
  const cornerLock=1.47+1.34*clamp((speed-18)/11,0,1)
- const lock=Math.min(1.86+(cornerLock-1.86)*bend,speed*.3)
+ const straightLock=1.8-.65*clamp((speed-12)/32,0,1)
+ const lock=Math.min(straightLock+(cornerLock-straightLock)*bend,speed*.3)
  const command=p.steer*lock*(alley?.17:p.drift?.94:1)
  const capacity=grip/Math.max(1,speed)
  const yawRate=clamp(command+assist*rate,-capacity,capacity)
@@ -230,7 +243,9 @@ export function step(r,dt){
    continue
   }
   const index=Math.floor(mod(p.s,road.len))
-  const {curve:turn,slope}=road.samples[index]
+  const {curve,slope}=road.samples[index]
+  const fraction=p.s-Math.floor(p.s)
+  const turn=curve+(road.samples[(index+1)%road.len].curve-curve)*fraction
   const soon=road.samples[(index+6)%road.len].curve
   const surface=streetAt(road,p.s)
   let gas=p.input&1,brake=p.input&2,steer=steering(p.input)
@@ -244,8 +259,7 @@ export function step(r,dt){
   if(p.stunned){gas=0;steer=0}
   const sidewalk=surface.junction===undefined&&Math.abs(p.x)>surface.width
   p.off=sidewalk?(p.off||0)+dt:0
-  const response=steer*p.steer<0?21:!steer?17:15-.065*p.v
-  p.steer+=(steer-p.steer)*(1-Math.exp(-dt*response))
+  turnWheel(p,steer,dt)
   // A sustained turn under power starts a drift. Taps still allow lane changes.
   const alley=road.k===1&&p.s>=0&&mod(p.s,road.len)>763&&mod(p.s,road.len)<1138
   if(alley){

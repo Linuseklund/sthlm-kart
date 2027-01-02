@@ -1,3 +1,4 @@
+import {drivingPoint} from './drive-line.js'
 import {pbr,packed,finishFor,setFinish} from './materials.js'
 import {facadeInstances} from './facade-instances.js'
 import {pavingInstances} from './paving.js'
@@ -406,15 +407,15 @@ export function scene(canvas,r,me){
  const close=r.track===1?Math.max(0,Math.min(1,((self.s+road.len)%road.len-750)/32,(1158-(self.s+road.len)%road.len)/32)):0
  const limit=Math.max(7.3,streetAt(road,self.s).width)
  const follow=clamp(self.x,-limit,limit)*(1-.84*close)
- const at=point(road,self.s,follow)
+ const at=drivingPoint(road,self.s,follow)
  // Look along the exit, with a damped view independent of the kart's tail.
  const reset=prevS===undefined||Math.abs(self.s-prevS)>16
  prevS=self.s
  const mix=rate=>reset?1:1-Math.exp(-dt*rate)
  viewSpeed+=(self.v-viewSpeed)*mix(7)
  kick+=((self.boost&&!reduce?1:0)-kick)*mix(self.boost?13:5)
- const next=point(road,self.s+5+viewSpeed*.32)
- const line=point(road,self.s)
+ const next=drivingPoint(road,self.s+5+viewSpeed*.32)
+ const line=drivingPoint(road,self.s)
  const bearing=Math.atan2(next.x-line.x,line.z-next.z)
  const aim=at.h+.65*angleDiff(bearing,at.h)+.22*(self.heading||0)
  heading=reset?aim:aim+clamp(angleDiff(heading,aim)*(1-mix(12)),-.34,.34)
@@ -422,7 +423,7 @@ export function scene(canvas,r,me){
  // Bound the chase camera to the roadway, even on a tight inside turn.
  const back=streetAt(road,self.s-dist)
  const bound=back.width*.61
- const cam=point(road,self.s-dist,Math.max(-bound,Math.min(bound,follow*.68)))
+ const cam=drivingPoint(road,self.s-dist,Math.max(-bound,Math.min(bound,follow*.68)))
  const idealX=at.x-dist*Math.sin(heading),idealZ=at.z+dist*Math.cos(heading)
  const blend=Math.min(1,Math.min(1.1,back.width*.26)/Math.max(.01,Math.hypot(idealX-cam.x,idealZ-cam.z)))
  const cx=cam.x+(idealX-cam.x)*blend,cz=cam.z+(idealZ-cam.z)*blend
@@ -451,7 +452,7 @@ export function scene(canvas,r,me){
  if(focus(camera.position))renderer.shadowMap.needsUpdate=true
  camera.updateProjectionMatrix();camera.updateMatrixWorld();dome.position.copy(camera.position)
  for(const p of players){
- const state=cars[p.i],{car,flames,stops}=state,q=point(road,p.s,p.x)
+ const state=cars[p.i],{car,flames,stops}=state,q=drivingPoint(road,p.s,p.x)
  stops.visible=p.braking&&!p.crash&&!p.time
  const carStreet=streetAt(road,p.s)
  state.rollWheels(p.v,p.steer,dt)
@@ -466,7 +467,7 @@ export function scene(canvas,r,me){
  const blocksView=delta< -.94&&delta> -8&&Math.abs(self.x-p.x)<1.07
  car.visible=!p.left&&(!p.time||p.i===me)&&(p.i===me||(!blocksView&&car.position.distanceTo(camera.position)>2.49))
  const tail=p.drift?(p.driftSide||Math.sign(p.steer))*(p.counter?.12:.42):0
- state.slip+=(tail-state.slip)*mix(p.counter?18:11)
+ state.slip+=(tail-state.slip)*mix(p.counter?15:8)
  const spin=p.rebound!=null?-.31*Math.sign(p.x)*Math.sin(Math.PI*p.crash/p.impactDuration):
   ((p.impactDuration||.72)-p.crash)*3*Math.sign(p.x)
  const yaw=p.crash?spin:clamp((p.heading||0)+state.slip+.08*p.steer-.007*p.slide,-.84,.84)
@@ -505,7 +506,7 @@ export function scene(canvas,r,me){
  const cop=police.car
  cop.visible=false
  if(unit){
-  const pos=point(road,unit.s,unit.x)
+  const pos=drivingPoint(road,unit.s,unit.x)
   cop.position.set(pos.x,pos.y+.05,pos.z)
   cop.rotation.set(pos.slope,-pos.h,0,'YXZ')
   cop.userData.shade(direction,pos)

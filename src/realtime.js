@@ -2,7 +2,7 @@ import {advance,clamp,tick,deadline} from './physics.js'
 import {inputMask} from './session.js'
 
 // Peers that predict each other's inputs must agree on the handling model.
-export const raceProtocol=3
+export const raceProtocol=4
 
 // All participants use the same fixed-step clock. The server commits a
 // little behind it, so taps arriving over mobile data keep their original
